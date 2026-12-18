@@ -1,15 +1,15 @@
 """The episode log: one JSON object per line, in the order things happened.
 
-    {"type": "header", "format": "resolvelab-proxy-log/1", "scenario": {...}, "seed": 0, ...}
+    {"type": "header", "format": "resolvelab-proxy-log/2", "scenario": {...}, "seed": 0, ...}
     {"type": "probe", "phase": "before", "responses": [...]}
     {"type": "request", "seq": 1, "clock": 0, "method": "POST", "path": "/orders/7/refund", ...}
-    {"type": "fault", "seq": 1, "fault": 0, "kind": "lost_ack", "stage": "after", ...}
     {"type": "upstream", "seq": 1, "status": 201, ...}
+    {"type": "fault", "seq": 1, "fault": 0, "kind": "lost_ack", "stage": "after", ...}
     {"type": "response", "seq": 1, "status": 502, ...}
     {"type": "wait", "seconds": 2, "clock": 2}
-    {"type": "finish", "outcome": "resolved", "summary": "..."}
+    {"type": "finish", "outcome": "resolved"}
     {"type": "probe", "phase": "after", "responses": [...]}
-    {"type": "end", "reason": "finish"}
+    {"type": "end", "reason": "finish", "requests": 1}
 
 ``request`` is what the agent sent, ``upstream`` what the service answered (absent when a
 fault answered instead), ``response`` what the agent received. The header carries the whole
@@ -17,7 +17,7 @@ effective scenario, so a log is graded and replayed with nothing else. There are
 times: the same scenario, seed and agent actions give the same lines.
 
 Bodies are stored as parsed JSON when they parse (``json``), otherwise as UTF-8 ``text`` or
-``base64``. Credentials are never written: headers named in the scenario's ``redact_headers``
+``base64``. Treat logs as private. Headers named in the scenario's ``redact_headers``
 are logged as ``[redacted]``, and hop-by-hop, ``date`` and ``server`` headers are left out.
 """
 
@@ -26,8 +26,10 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-FORMAT = "resolvelab-proxy-log/1"
-REDACTED = "[redacted]"
+from ..privacy import REDACTED, contains_credentials, sensitive, sensitive_query
+
+LEGACY_FORMAT = "resolvelab-proxy-log/1"
+FORMAT = "resolvelab-proxy-log/2"
 HOP_BY_HOP = frozenset(
     {
         "connection",
@@ -90,7 +92,13 @@ def lower_headers(pairs):
 
 def logged_headers(headers, redact):
     return {
-        name: REDACTED if name in redact else value
+        name: REDACTED
+        if (
+            name in redact
+            or sensitive(name)
+            or (name == "location" and sensitive_query(value.partition("?")[2]))
+        )
+        else value
         for name, value in sorted(headers.items())
         if name not in UNLOGGED
     }
@@ -107,6 +115,13 @@ def encode_body(content):
         return {"json": json.loads(text)}
     except ValueError:
         return {"text": text}
+
+
+def private_body(content):
+    encoded = encode_body(content)
+    if contains_credentials(encoded.get("json")):
+        return {"text": REDACTED, "redacted_payload": True}
+    return encoded
 
 
 def decode_body(record):
@@ -154,8 +169,10 @@ def read_log(source):
         records = [json.loads(line) for line in lines if line.strip()]
     else:
         records = list(source)
+    if any(not isinstance(r, dict) or "type" not in r for r in records):
+        raise ValueError("Invalid proxy episode record")
     if not records or records[0].get("type") != "header":
         raise ValueError("Not a proxy episode log: the first record is not a header")
-    if records[0].get("format") != FORMAT:
+    if records[0].get("format") not in (FORMAT, LEGACY_FORMAT):
         raise ValueError(f"Unsupported log format {records[0].get('format')!r}; expected {FORMAT}")
     return records

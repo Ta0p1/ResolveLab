@@ -15,7 +15,7 @@ from .. import __version__
 from .engine import Proxy
 from .grading import GRADER, grade
 from .log import FORMAT, REDACTED, EpisodeLog, Request, decode_body, read_log
-from .probe import take
+from .probe import take, validate_probe
 from .scenario import Scenario
 from .server import ProxyServer
 
@@ -55,6 +55,7 @@ class Episode:
                     f"The state probe could not read {self.scenario.upstream}{failed['get']}: "
                     f"{failed['error']}"
                 )
+            validate_probe(self.scenario.probe, before, "before")
             self.log.write({"type": "probe", "phase": "before", "responses": before})
             self.proxy = Proxy(self.scenario, self.seed, self.log, self.client)
         except BaseException:
@@ -79,7 +80,7 @@ class Episode:
                 reason = reason or ("finish" if self.proxy.claim else "stopped")
                 after = take(self.scenario, self.probe_client)
                 self.log.write({"type": "probe", "phase": "after", "responses": after})
-                self.log.write({"type": "end", "reason": reason})
+                self.log.write({"type": "end", "reason": reason, "requests": self.proxy.seq})
         finally:
             self.close()
 
@@ -160,6 +161,7 @@ def replay(source, *, upstream=None, headers=None, transport=None):
     without them a redacted header is not sent.
     """
     records = read_log(source)
+    logged_verdict = grade(records)  # Reject broken evidence before any network I/O.
     header = records[0]
     scenario = Scenario(header["scenario"])
     if upstream:
@@ -195,6 +197,12 @@ def replay(source, *, upstream=None, headers=None, transport=None):
         episode.stop(end)
     logged = [r for r in records[1:] if r["type"] != "request"]
     replayed = [r for r in episode.records[1:] if r["type"] != "request"]
+    if "requests" not in logged[-1]:  # v1 logs include summaries and no final request count
+        logged = [
+            {k: v for k, v in r.items() if k != "summary"} if r["type"] == "finish" else r
+            for r in logged
+        ]
+        replayed[-1] = {k: v for k, v in replayed[-1].items() if k != "requests"}
     mismatches = [
         {"index": i, "logged": a, "replayed": b}
         for i, (a, b) in enumerate(zip(logged, replayed))
@@ -212,6 +220,6 @@ def replay(source, *, upstream=None, headers=None, transport=None):
         "identical": not mismatches,
         "mismatches": mismatches[:10],
         "verdict": grade(episode.records),
-        "logged_verdict": grade(records),
+        "logged_verdict": logged_verdict,
         "records": episode.records,
     }

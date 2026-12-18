@@ -10,7 +10,7 @@ the one grader v2 published. GPU-free, over real HTTP.
     python scripts/check_proxy_parity.py --every 40      # a thinned sample, as in CI
     python scripts/check_proxy_parity.py --output parity.json
 
-Exits 1 if any verdict disagrees.
+Exits 1 on disagreement and 2 on invalid selection or incomplete coverage.
 """
 
 import argparse
@@ -37,17 +37,24 @@ def published_episodes(every=1, arms=None):
         if arms and arm not in arms:
             continue
         report = json.loads(report_path.read_text(encoding="utf-8"))
-        traces = zipfile.ZipFile(BUNDLE / "traces" / "test" / f"{arm}.zip")
-        for row in report["rows"]:
-            spec = specs[row["spec_id"]]
-            if not in_scope(spec):
-                continue
-            index += 1
-            if (index - 1) % every:
-                continue
-            trace = json.loads(traces.read(row["trace"]))
-            actions = [d["action"] for d in trace["decisions"] if "action" in d]
-            yield arm, spec, actions, trace["verdict"]
+        name = report["arm"]["name"]
+        seed = report["arm"].get("seed")
+        identity = name if seed is None else f"{name}-{seed}"
+        if identity != arm or [r["spec_id"] for r in report["rows"]] != list(specs):
+            raise ValueError(f"Unexpected identity or episode coverage for {arm}")
+        with zipfile.ZipFile(BUNDLE / "traces" / "test" / f"{arm}.zip") as traces:
+            for row in report["rows"]:
+                spec = specs[row["spec_id"]]
+                if not in_scope(spec):
+                    continue
+                index += 1
+                if (index - 1) % every:
+                    continue
+                trace = json.loads(traces.read(row["trace"]))
+                if trace["spec"] != spec:
+                    raise ValueError(f"Trace and manifest disagree for {arm} / {spec['id']}")
+                actions = [d["action"] for d in trace["decisions"] if "action" in d]
+                yield arm, spec, actions, trace["verdict"]
 
 
 def check(every=1, arms=None, progress=False):
@@ -85,7 +92,29 @@ def main():
     parser.add_argument("--arm", action="append", help="only these arms (report names)")
     parser.add_argument("--output", type=Path, help="write every row and the tables as JSON")
     args = parser.parse_args()
-    rows = check(args.every, set(args.arm or ()), progress=True)
+    available = {p.stem for p in (BUNDLE / "test").glob("*.json")}
+    analysis = json.loads((BUNDLE / "analysis-test.json").read_text(encoding="utf-8"))
+    published_arms = {
+        name if seed == "None" else f"{name}-{seed}"
+        for name, arm in analysis["arms"].items()
+        for seed in arm["seeds"]
+    }
+    selected = set(args.arm or published_arms)
+    if args.every < 1 or not selected or selected - available:
+        parser.error("Use a positive --every and published --arm names")
+    if (
+        len(published_arms) != 16
+        or selected - published_arms
+        or (not args.arm and available != published_arms)
+    ):
+        parser.error("Expected the 16 published v0.4 test arms")
+    try:
+        rows = check(args.every, selected, progress=True)
+    except (KeyError, ValueError, OSError, zipfile.BadZipFile) as exc:
+        parser.error(str(exc))
+    expected = len(selected) * 60
+    if len(rows) != (expected + args.every - 1) // args.every:
+        parser.error("Unexpected number of in-scope episodes")
     by_arm, by_composition = table(rows, "arm"), table(rows, "composition")
     published = Counter(r["published"]["passed"] for r in rows)
     print(f"{'arm':<20} agree / episodes")

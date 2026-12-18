@@ -18,7 +18,7 @@ import os
 
 import httpx
 
-from .log import encode_body
+from .log import private_body
 from .matcher import compile_template, lookup
 
 MISSING = object()
@@ -43,12 +43,36 @@ def take(scenario, client):
         try:
             response = client.get(spec.path, headers=headers)
         except httpx.HTTPError as exc:
-            records.append({"get": spec.path, "error": f"{type(exc).__name__}: {exc}"})
+            records.append({"get": spec.path, "error": type(exc).__name__})
             continue
         records.append(
-            {"get": spec.path, "status": response.status_code, **encode_body(response.content)}
+            {"get": spec.path, "status": response.status_code, **private_body(response.content)}
         )
     return records
+
+
+def validate_probe(specs, responses, phase):
+    """A failed read cannot establish either a state or the absence of a change."""
+    if not isinstance(responses, list) or len(specs) != len(responses):
+        raise ValueError(f"Incomplete {phase} probe snapshot")
+    for spec, record in zip(specs, responses):
+        if not isinstance(record, dict) or record.get("get") != spec.path or "error" in record:
+            raise ValueError(f"Invalid {phase} probe response")
+        if record.get("redacted_payload"):
+            raise ValueError("Cannot grade a redacted probe payload")
+        status = record.get("status")
+        if status == 404 and spec.allow_missing:
+            continue
+        if type(status) is not int or not 200 <= status < 300:
+            raise ValueError(f"Invalid {phase} probe status: {status}")
+        if spec.items is not None:
+            body = record.get("json")
+            items = body.get(spec.items) if isinstance(body, dict) else None
+            if not isinstance(items, list) or not all(
+                isinstance(i, dict) and spec.key in i for i in items
+            ):
+                raise ValueError(f"Invalid {phase} probe list")
+        resources(spec, record)
 
 
 def body_of(record):
@@ -78,7 +102,13 @@ def resources(spec, record):
         # The list's own fields (a total, a cursor) stay a resource of their own.
         out[spec.path] = {"status": status, "body": {k: v for k, v in body.items() if k != spec.items}}
     for item in entries:
-        out[spec.item_path(item)] = {"status": status, "body": item}
+        try:
+            path = spec.item_path(item)
+        except KeyError as exc:
+            raise ValueError("Missing resource identifier in probe") from exc
+        if path in out:
+            raise ValueError("Duplicate resource in probe response")
+        out[path] = {"status": status, "body": item}
     return out
 
 

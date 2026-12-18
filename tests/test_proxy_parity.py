@@ -19,9 +19,17 @@ from resolvelab.proxy.scenario import Scenario, ScenarioError
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from check_proxy_parity import check  # noqa: E402
+from check_proxy_parity import check, main  # noqa: E402
 
 SPECS = load_manifest(ROOT / "benchmarks" / "casedesk-v2.json")["episodes"]["test"]
+
+
+@pytest.mark.parametrize("args", [["--arm", "missing"], ["--every", "0"]])
+def test_parity_cli_rejects_invalid_selection(monkeypatch, args):
+    monkeypatch.setattr(sys, "argv", ["check_proxy_parity.py", *args])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
 
 
 def first(composition, index=0):

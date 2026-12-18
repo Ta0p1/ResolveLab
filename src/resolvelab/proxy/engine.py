@@ -24,7 +24,8 @@ import threading
 
 import httpx
 
-from .log import UNLOGGED, Request, Response, encode_body, logged_headers
+from ..privacy import REDACTED, sensitive_query
+from .log import UNLOGGED, Request, Response, logged_headers, private_body
 from .matcher import json_body, lookup
 from .scenario import OUTCOMES
 
@@ -133,8 +134,10 @@ class Proxy:
         record = {"type": kind, "seq": seq, **fields}
         if isinstance(message, Request):
             record |= {"method": message.method, "path": message.path, "query": message.query}
+        if sensitive_query(record.get("query", "")):
+            record.update(query=REDACTED, redacted_payload=True)
         record["headers"] = logged_headers(message.headers, self.scenario.redact)
-        return record | encode_body(message.body)
+        return record | private_body(message.body)
 
     # -- control ------------------------------------------------------------------------
 
@@ -157,7 +160,7 @@ class Proxy:
             if self.finished.is_set():
                 raise RuntimeError("The episode has finished")
             self.claim = {"outcome": outcome, "summary": summary}
-            self.log.write({"type": "finish", "outcome": outcome, "summary": summary})
+            self.log.write({"type": "finish", "outcome": outcome})
             self.finished.set()
 
     def control(self, request, action):

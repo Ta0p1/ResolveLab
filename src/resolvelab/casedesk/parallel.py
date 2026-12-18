@@ -89,6 +89,18 @@ def finished(pending, run, workers, position):
         executor.shutdown(wait=True, cancel_futures=True)
 
 
+def verified_trace(directory, spec, row):
+    """Use the manifest ID as the filename. Never follow a path from a report."""
+    name = spec["id"]
+    path = directory / f"{name}.json"
+    if path.parent != directory or path.is_symlink() or not path.is_file() or directory.is_symlink():
+        raise ValueError(f"Missing or indirect trace for {name}")
+    trace = json.loads(path.read_text(encoding="utf-8"))
+    if trace["spec"] != spec or digest(episode_row(trace, path)) != digest(row):
+        raise ValueError(f"Row, trace or digest mismatch for {name}")
+    return trace
+
+
 def evaluate(
     manifest, pool, arm, output, provider=None, resume=False, limit=None, *, workers=1, spawn=None
 ):
@@ -102,12 +114,18 @@ def evaluate(
     traces = output.with_suffix("")
     expected = identity(manifest, pool, arm)
     position = {spec["id"]: k for k, spec in enumerate(manifest["episodes"][pool])}
+    if limit is not None and not 1 <= limit <= len(position):
+        raise ValueError("--limit must be positive and fit the selected pool")
+    if output == traces or traces.is_symlink():
+        raise ValueError("Use a report filename with an extension and a local trace directory")
     specs = manifest["episodes"][pool][:limit]
     if output.exists():
         report = json.loads(output.read_text(encoding="utf-8"))
         if (
             not resume
-            or report["status"] == "completed"
+            or report["status"] != "running"
+            or report["total"] != len(specs)
+            or report.get("model") != (provider.metadata if provider is not None else None)
             or any(report[k] != v for k, v in expected.items())
         ):
             raise ValueError("Existing or incompatible report")
@@ -120,6 +138,10 @@ def evaluate(
             "rows": [],
         }
     done = {r["spec_id"] for r in report["rows"]}
+    if len(done) != len(report["rows"]) or not done.issubset(s["id"] for s in specs):
+        raise ValueError("Incompatible report: duplicate or out-of-scope episodes")
+    for row in report["rows"]:
+        verified_trace(traces, specs[position[row["spec_id"]]], row)
     pending = [spec for spec in specs if spec["id"] not in done]
     workers = max(1, min(workers, len(pending)))
     models = [provider]
@@ -167,6 +189,8 @@ def evaluate(
                 flush=True,
             )
     report["summary"] = summarize(report["rows"])
+    if [row["spec_id"] for row in report["rows"]] != [s["id"] for s in specs]:
+        raise ValueError("Cannot finalize an incomplete evaluation")
     report["status"] = "completed"
     report["finished_at"] = utcnow()
     write_report(output, report)

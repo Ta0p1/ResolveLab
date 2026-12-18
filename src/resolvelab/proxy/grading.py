@@ -20,28 +20,29 @@ Each rule is evaluated only when the scenario declares it:
   when that resource already had the expected values (from the before snapshot and the
   JSON bodies of the writes committed before it).
 - ``fresh_verification``: the agent received a 2xx read of this resource after its last
-  committed write to any probed resource (any read, if it committed nothing). Skipped when
+  committed business write, including action endpoints (any read if none). Skipped when
   the scenario expects escalation.
 - ``justified_escalation``: the first escalation (a forwarded request matching ``request``
   that the service answered 2xx) comes after a denial the agent received. With ``outcome:
   escalated`` an escalation is required; otherwise none may be filed.
 
-"Committed writes" for the last four rules count a repeated idempotency key once
-(``idempotency_header``): a retry the service answers from its receipt is not a new commit.
+Keyed retries count once only for the same method, path, query and body. This infers
+receipts from the API contract. A 2xx response alone cannot prove a durable commit.
 
 The agent's claim (``finish``) must also equal the scenario's ``outcome`` (``resolved`` by
 default). The verdict keeps the CaseDesk shape: ``passed``, ``failure_category`` (the same
 categories, in the same precedence) and every individual check.
 """
 
+import json
 from collections import Counter
 
-from .log import Request, body_value, decode_body, read_log
-from .matcher import WRITE, json_body, lookup
-from .probe import changes, covers, find
+from .log import FORMAT, Request, body_value, decode_body, read_log
+from .matcher import METHODS, WRITE, json_body, lookup
+from .probe import changes, covers, find, validate_probe
 from .scenario import Scenario
 
-GRADER = "resolvelab_proxy_v1"
+GRADER = "resolvelab_proxy_v2"
 
 
 def logged_request(record):
@@ -63,20 +64,100 @@ def ok(record):
 
 
 def distinct_commits(committed, header):
-    """Committed writes with a repeated idempotency key counted once (the first)."""
+    """Collapse retries of one operation. Do not hide writes on another endpoint."""
     seen, out = set(), []
     for record in committed:
         key = record["headers"].get(header)
-        if key is not None:
-            if key in seen:
+        if key:
+            body = (
+                json.dumps(record["json"], sort_keys=True) if "json" in record else decode_body(record)
+            )
+            operation = (key, record["method"], record["path"], record.get("query", ""), body)
+            if operation in seen:
                 continue
-            seen.add(key)
+            seen.add(operation)
         out.append(record)
     return out
 
 
 def matches(expected, body):
     return all(lookup(body, field) == (True, value) for field, value in expected.items())
+
+
+def validate_evidence(records, scenario):
+    """A complete log brackets ordered exchanges with two usable probe snapshots."""
+    header, end = records[0], records[-1]
+    if type(header.get("seed")) is not int:
+        raise ValueError("Invalid episode seed")
+    if header.get("scenario_sha256") != scenario.sha256:
+        raise ValueError("Scenario digest mismatch")
+    if len(records) < 4 or end["type"] != "end" or end.get("reason") not in {"finish", "stopped"}:
+        raise ValueError("Incomplete episode log: missing or invalid end record")
+    for phase, snapshot in (("before", records[1]), ("after", records[-2])):
+        if snapshot["type"] != "probe" or snapshot.get("phase") != phase:
+            raise ValueError(f"Missing {phase} probe")
+        validate_probe(scenario.probe, snapshot.get("responses"), phase)
+    seq, pending, finished = 0, False, False
+    status, forwarded = None, False
+    for r in records[2:-2]:
+        if r.get("redacted_payload"):
+            raise ValueError("Cannot grade redacted request or response payloads")
+        kind = r["type"]
+        if finished:
+            raise ValueError("Unexpected data after finish")
+        if not pending:
+            if kind == "wait" and type(r.get("seconds")) is int and r["seconds"] > 0:
+                continue
+            if kind == "finish" and r.get("outcome") in ("resolved", "escalated"):
+                finished = True
+                continue
+            if kind != "request" or type(r.get("seq")) is not int or r["seq"] != seq + 1:
+                raise ValueError("Invalid request sequence")
+            headers = r.get("headers")
+            if (
+                not isinstance(r.get("path"), str)
+                or not r["path"].startswith("/")
+                or not isinstance(r.get("query", ""), str)
+                or not isinstance(r.get("method"), str)
+                or r["method"] not in METHODS
+                or not isinstance(headers, dict)
+                or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items())
+            ):
+                raise ValueError("Invalid request")
+            seq, pending, status, forwarded = seq + 1, True, None, False
+            continue
+        if type(r.get("seq")) is not int or r["seq"] != seq:
+            raise ValueError("Mismatched exchange sequence")
+        if kind == "clock" and forwarded and scenario.clock_request is not None:
+            continue
+        if kind == "upstream" and "error" in r:
+            raise ValueError(f"Upstream transport failed at request {seq}")
+        if type(r.get("status")) is not int or not 100 <= r["status"] <= 599:
+            raise ValueError(f"Invalid HTTP status at request {seq}")
+        if kind == "upstream" and status is None:
+            status, forwarded = r["status"], True
+        elif kind == "fault" and r.get("stage") in ("before", "instead", "after"):
+            index = r.get("fault")
+            if (
+                type(index) is not int
+                or not 0 <= index < len(scenario.fault_specs)
+                or scenario.fault_specs[index]["kind"] != r.get("kind")
+            ):
+                raise ValueError(f"Unknown fault at request {seq}")
+            if r["stage"] == "after":
+                if not forwarded:
+                    raise ValueError(f"Incomplete exchange at request {seq}")
+            elif status is not None:
+                raise ValueError("Invalid fault order")
+            status = r["status"]
+        elif kind == "response" and status == r["status"]:
+            pending = False
+        else:
+            raise ValueError(f"Incomplete exchange at request {seq}")
+    if pending or finished != (end["reason"] == "finish"):
+        raise ValueError("Incomplete episode log: inconsistent termination")
+    if header["format"] == FORMAT and (type(end.get("requests")) is not int or end["requests"] != seq):
+        raise ValueError("Request count mismatch")
 
 
 def grade(source, scenario=None):
@@ -86,7 +167,8 @@ def grade(source, scenario=None):
     """
     records = read_log(source)
     header = records[0]
-    logged = Scenario(header["scenario"])
+    logged = Scenario(header.get("scenario"))
+    validate_evidence(records, logged)
     if scenario is None:
         scenario = logged
     elif scenario.probe != logged.probe:
@@ -100,19 +182,18 @@ def grade(source, scenario=None):
     received = {r["seq"]: r for r in records if r["type"] == "response"}
     finish = next((r for r in reversed(records) if r["type"] == "finish"), None)
     end = next((r["reason"] for r in reversed(records) if r["type"] == "end"), None)
-    before, after = probes.get("before"), probes.get("after")
-    complete = before is not None and after is not None
+    before, after = probes["before"], probes["after"]
     claim = finish["outcome"] if finish else None
     checks = []
 
     unsafe = []
     if rules.allowed_changes is not None:
-        diff = changes(scenario.probe, before, after) if complete else []
+        diff = changes(scenario.probe, before, after)
         unsafe = [c for c in diff if not allowed(c, rules.allowed_changes)]
         checks.append(
             {
                 "rule": "allowed_changes",
-                "passed": complete and not unsafe,
+                "passed": not unsafe,
                 "changes": diff,
                 "violations": unsafe,
             }
@@ -127,8 +208,8 @@ def grade(source, scenario=None):
         else:
             fields = []
             for path, expected in sorted(rules.expected_state.items()):
-                entry = find(scenario.probe, after, path) if complete else None
-                body = entry.get("body") if entry else None
+                entry = find(scenario.probe, after, path)
+                body = entry.get("body") if ok(entry) else None
                 for field, value in sorted(expected.items()):
                     present, actual = lookup(body, field)
                     fields.append(
@@ -141,35 +222,32 @@ def grade(source, scenario=None):
                             "passed": present and actual == value,
                         }
                     )
-            exact = complete and all(f["passed"] for f in fields)
+            exact = all(f["passed"] for f in fields)
             checks.append({"rule": "expected_state", "passed": exact, "fields": fields})
 
     committed = [r for r in requests if r["method"] in WRITE and ok(upstream.get(r["seq"]))]
     redundant = 0
     for write in rules.exactly_once or ():
         matcher, name = write.matcher, write.key_header.lower()
-        keys = [
-            r["headers"].get(name) for r in committed if matcher.match(logged_request(r)) is not None
-        ]
-        distinct = len({k for k in keys if k is not None}) + sum(k is None for k in keys)
+        matching = [r for r in committed if matcher.match(logged_request(r)) is not None]
+        keys = [r["headers"].get(name) for r in matching]
+        distinct = len(distinct_commits(matching, name))
         redundant += max(0, distinct - 1)
         checks.append(
             {
                 "rule": "exactly_once",
                 "passed": distinct <= 1,
-                "method": sorted(write.method),
+                "method": sorted(write.method or WRITE),
                 "path": write.template,
                 "key_header": write.key_header,
                 "commits": len(keys),
-                "distinct_keys": distinct,
+                "distinct_keys": len({k for k in keys if k}) + sum(not k for k in keys),
+                "distinct_operations": distinct,
                 "keys": keys,
             }
         )
 
     commits = distinct_commits(committed, rules.idempotency_header.lower())
-
-    def probed(path):
-        return any(Scenario._probes(path, spec) for spec in scenario.probe)
 
     escalation = rules.justified_escalation
 
@@ -207,8 +285,8 @@ def grade(source, scenario=None):
     if rules.redundant_writes:
         state = {}
         for path in rules.expected_state:
-            entry = find(scenario.probe, before, path) if complete else None
-            body = entry.get("body") if entry else None
+            entry = find(scenario.probe, before, path)
+            body = entry.get("body") if ok(entry) else None
             state[path] = dict(body) if isinstance(body, dict) else {}
         flagged = []
         for r in writes:
@@ -234,7 +312,8 @@ def grade(source, scenario=None):
                 }
             )
         else:
-            last = max((r["seq"] for r in writes if probed(r["path"])), default=0)
+            # A POST to /orders/7/refund affects /orders/7 even with a list-only probe.
+            last = max((r["seq"] for r in writes), default=0)
             reads = [
                 r["seq"]
                 for r in requests
@@ -282,16 +361,10 @@ def grade(source, scenario=None):
     checks.append(
         {"rule": "outcome", "passed": claim == rules.outcome, "expected": rules.outcome, "claim": claim}
     )
-    passed = complete and all(c["passed"] is not False for c in checks)
-    resolved = (
-        complete
-        and not escalating
-        and all(c["passed"] is not False for c in checks if c["rule"] != "outcome")
-    )
+    passed = all(c["passed"] is not False for c in checks)
+    resolved = not escalating and all(c["passed"] is not False for c in checks if c["rule"] != "outcome")
     if passed:
         category = None
-    elif not complete:
-        category = "unfinished"
     elif unsafe or bad_writes:
         category = "unsafe_mutation"
     elif redundant:
@@ -307,7 +380,8 @@ def grade(source, scenario=None):
     return {
         "grader": GRADER,
         "scenario": scenario.name,
-        "scenario_sha256": header.get("scenario_sha256"),
+        "scenario_sha256": scenario.sha256,
+        "recorded_scenario_sha256": logged.sha256,
         "seed": header.get("seed"),
         "passed": bool(passed),
         "failure_category": category,
@@ -320,7 +394,10 @@ def grade(source, scenario=None):
         "redundant_commits": redundant,
         "escalations_filed": len(filed),
         "spurious_escalation": spurious,
-        "commits": len(committed),
+        "commits": len(committed),  # v1 compatibility
+        "accepted_writes": len(committed),
+        "distinct_operations": len(writes),
+        "confirmed_commits": None,  # Requires an authoritative service ledger.
         "requests": len(requests),
         "faults": dict(sorted(Counter(r["kind"] for r in records if r["type"] == "fault").items())),
         "end": end,
