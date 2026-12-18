@@ -4,7 +4,9 @@ Install Python 3.11+ and create a virtual environment:
 
 ```bash
 python -m pip install -c constraints.txt -e ".[dev]"
-pytest -q
+python -m pytest -q
+python -m pytest -q examples/test_refund.py
+resolvelab demo --policy same-key
 ruff check .
 ruff format --check .
 resolvelab eval --seeds 42 73 101 --require-policy reference
@@ -15,6 +17,11 @@ python scripts/verify_casedesk_v2.py --dagger-every 20 --replay-every 10
 python scripts/verify_dialect_transfer.py --dagger-every 20 --replay-every 10
 python scripts/check_proxy_parity.py --every 10                 # the fault proxy against grader v2
 ```
+
+For changes to grading, run `python scripts/check_proxy_parity.py` without sampling.
+Cover valid evidence, unsafe effects and invalid inputs in separate tests. See
+[CI exit codes and compatibility](docs/quickstart.md#ci-outputs). For changes to
+packaging or CLI behavior, follow the [isolated wheel checks](docs/release.md#preflight).
 
 Optionally `pip install pre-commit && pre-commit install` to run ruff (pinned to CI's version)
 and YAML/TOML checks on every commit. Pull requests use a checklist of the evidence rules

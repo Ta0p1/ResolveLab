@@ -67,7 +67,7 @@ agent from the system's state and the request log rather than from its claim. Fr
 work makes that method usable on services other than CaseDesk, while studies keep the
 registration, lock and audit rules above.
 
-### 0.6 — Fault proxy and declarative grading (released as 0.6.0, 2026-11-09)
+### 0.6 — Fault proxy and declarative grading (0.6.0)
 
 - A fault proxy that runs in front of any HTTP service and injects rate limits, precondition
   conflicts, lost acknowledgements and revoked permissions, with a declarative grader over
@@ -78,7 +78,9 @@ registration, lock and audit rules above.
 - Durable recovery: persisted idempotency receipts, crash injection between commit and
   response, process restart and multi-worker races, for CaseDesk as `resolvelab.durable`, with
   an exactly-once grader on top of grader v2 ([durable recovery](durable-recovery.md)).
-- `resolvelab casedesk eval --workers N`, so a served model is evaluated episodes in parallel.
+- Concurrent model evaluation, verified resume and offline CI checks with optional action replay.
+- A disposable refund sandbox, Python test helper, pytest fixture, JSON and JUnit output,
+  a [pull request example](../examples/github-actions.yml) and [release checks](release.md).
 
 ### 0.7 — More domains and hosted-model results
 
@@ -110,7 +112,6 @@ Registered studies continue alongside, one at a time:
 
 ## Later
 
-- A GitHub Actions workflow that runs scenarios on every pull request and posts a report.
 - Integrations with real SaaS sandboxes, with authentication, least-privilege scopes and
   cleanup.
 - vLLM-specific serving checks beyond the OpenAI-compatible provider.

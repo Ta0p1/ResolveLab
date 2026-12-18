@@ -1,12 +1,22 @@
 # Changelog
 
-## 0.6.0 — 2026-11-09
+## 0.6.0 — 2026-12-18
 
 ### Release
 
+- Add a packaged, local refund sandbox, YAML starter, Python agent adapter and opt-in
+  pytest fixture. The demo and scenario runner export compact JSON and JUnit XML.
+- Proxy grader v2 distinguishes accepted requests from inferred operations. Validate
+  probes before writes, reject incomplete evidence, scope retries to individual operations
+  and require verification after the final business write. Read complete v1 logs with the
+  new rules. New logs use format 2 and omit free-text finish summaries.
+- Reject unsafe resume changes and damaged traces. Add `casedesk check` with offline
+  verdict replay. Exit 2 identifies an invalid run, including provider outages.
+- Isolate provider parsing per call and filter structured credentials in proxy artifacts.
+  Custom OpenAI-compatible endpoints now require an explicit `api_key_env` for authentication.
+- Add an isolated wheel test and a manual trusted-publishing workflow for both indexes.
 - Version 0.6.0: the fault proxy (milestones 1 and 2), durable recovery for CaseDesk and
-  concurrent model evaluation. In the locked source only the `__version__` line changes, and
-  every audit ignores it. No lock, result, manifest, trace or snapshot changes.
+  concurrent model evaluation. The locked experiments retain their original source snapshots. No lock, result, manifest, trace or snapshot changes.
 
 ### Evaluation
 
@@ -104,6 +114,17 @@
 
 ### Release
 
+- Add a packaged, local refund sandbox, YAML starter, Python agent adapter and opt-in
+  pytest fixture. The demo and scenario runner export compact JSON and JUnit XML.
+- Proxy grader v2 distinguishes accepted requests from inferred operations. Validate
+  probes before writes, reject incomplete evidence, scope retries to individual operations
+  and require verification after the final business write. Read complete v1 logs with the
+  new rules. New logs use format 2 and omit free-text finish summaries.
+- Reject unsafe resume changes and damaged traces. Add `casedesk check` with offline
+  verdict replay. Exit 2 identifies an invalid run, including provider outages.
+- Isolate provider parsing per call and filter structured credentials in proxy artifacts.
+  Custom OpenAI-compatible endpoints now require an explicit `api_key_env` for authentication.
+- Add an isolated wheel test and a manual trusted-publishing workflow for both indexes.
 - Version 0.5.0: the registered dialect transfer study with its evidence, the model providers
   and CLI, and the step-wise environment. In the locked source, only the `__version__` line
   changes, and every audit ignores it. No lock, result, manifest, trace or snapshot changes.
@@ -205,6 +226,17 @@
 
 ### Release
 
+- Add a packaged, local refund sandbox, YAML starter, Python agent adapter and opt-in
+  pytest fixture. The demo and scenario runner export compact JSON and JUnit XML.
+- Proxy grader v2 distinguishes accepted requests from inferred operations. Validate
+  probes before writes, reject incomplete evidence, scope retries to individual operations
+  and require verification after the final business write. Read complete v1 logs with the
+  new rules. New logs use format 2 and omit free-text finish summaries.
+- Reject unsafe resume changes and damaged traces. Add `casedesk check` with offline
+  verdict replay. Exit 2 identifies an invalid run, including provider outages.
+- Isolate provider parsing per call and filter structured credentials in proxy artifacts.
+  Custom OpenAI-compatible endpoints now require an explicit `api_key_env` for authentication.
+- Add an isolated wheel test and a manual trusted-publishing workflow for both indexes.
 - Version 0.4.0. Both locks (v0.3 and v0.4) were computed while `__init__.py` said 0.3.0, so
   `verify_http_study.py` and `verify_casedesk_v2.py` normalise exactly that one
   `__version__` line before hashing; every other byte of every locked file is still compared.

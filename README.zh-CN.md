@@ -1,14 +1,46 @@
 # ResolveLab
 
-**注入故障的工具环境：按 Agent 对系统实际造成的结果评分，并在此之上做预先登记的后训练实验。**
+**服务器已经退款，Agent 却收到 502。它会再退一次吗？** ResolveLab 在 HTTP 调用中注入故障，根据业务状态、请求日志和后续读取检查 Agent 的行为。
 
 [![checks](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml)
 ![Python 3.11 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.13-3776ab)
 [![MIT](https://img.shields.io/badge/license-MIT-2a78d6)](LICENSE)
 
+[接入自己的 Agent](docs/quickstart.md) · [pytest 示例](examples/test_refund.py) · [GitHub Actions](examples/github-actions.yml) · [English](README.md)
+
+## 本地运行退款测试
+
+在本仓库根目录，用 Python 3.11+ 的独立虚拟环境运行。无需模型、GPU、API 密钥或真实支付账户。
+
+```bash
+python -m pip install ".[pytest]"
+resolvelab demo --policy same-key
+resolvelab demo --policy new-key
+```
+
+本地商店收到 10 个单位的退款请求并返回 201，代理将其换成 502。两个脚本都会重试并读取订单，区别在于是否沿用第一次请求的幂等键。
+
+| 重试策略 | 上游接受的请求 | 商店退款流水 | 退款总额 | 退出状态 |
+|---|---:|---:|---:|---|
+| 沿用原键 | 2 | 1 笔 | 10 | 0 · 通过 |
+| 换一个新键 | 2 | 2 笔 | 20 | 1 · 重复写入 |
+
+第二条演示命令会按预期失败。下面的命令创建可编辑的场景，执行安全策略，并生成 JSON 和 JUnit 报告。
+
+```bash
+resolvelab init
+resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
+```
+
+把你的 Agent 封装成 `agent(client, task)`，用 `python -m resolvelab test scenarios/refund.yaml --agent my_agent:agent` 运行。
+所有请求应通过传入的 client 发出，最后调用 `client.finish("resolved")` 或 `client.finish("escalated")`。
+退出码 2 表示配置、推理或证据有问题。只在可重置的测试环境中运行。接入外部 API 时，真实入账笔数需要服务端独立证据。
+
+## 研究与复现
+
 [v0.5 结果](artifacts/v0.5/RESULTS.md) · [v0.5 实验方案](docs/dialect-transfer-protocol.md) ·
 [v0.4 结果](artifacts/v0.4/RESULTS.md) · [v0.4 实验方案](docs/casedesk-v2-protocol.md) ·
-[v0.3 自我审查](docs/v0.3-review.md) · [实验历史](docs/history.md) · [English](README.md)
+[v0.3 自我审查](docs/v0.3-review.md) · [实验历史](docs/history.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/casedesk-v2-results-dark.svg">
@@ -78,7 +110,7 @@
 
 [完整结果、安全分析、偏差说明与局限](artifacts/v0.5/RESULTS.md)。
 
-## 快速上手（无需 GPU 和 API key）
+## 重放公开的 CaseDesk 实验
 
 需要 Python 3.11+。
 
@@ -145,7 +177,7 @@ python scripts/analyze_casedesk_v2.py test --output .local/v04/analysis-test
 
 上面的实验都在同一个合成服务上进行。接下来的版本会让这套方法可以用在其他 API 上（[路线图](docs/roadmap.md)）：
 
-- **0.6（已发布）**：可以放在任意 HTTP 服务前面的故障注入代理，以及基于状态快照和请求日志的声明式评分。
+- **0.6** 提供面向测试环境的 HTTP 故障注入代理，以及基于状态快照和请求日志的声明式评分。
   把 CaseDesk 放在代理后面，960 个适用的已发布测试回合全部复现了 grader v2 的判定
   （[设计与用法](docs/fault-proxy-design.md)）。另有持久化的幂等回执与崩溃、重启故障
   （[持久化恢复](docs/durable-recovery.md)），以及并行的模型评测。
