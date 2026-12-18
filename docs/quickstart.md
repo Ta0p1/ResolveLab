@@ -1,18 +1,54 @@
 # Test an agent against HTTP failures
 
-The refund sandbox runs on loopback, starts with a fresh shop for each test and uses no
-model or API key. Use Python 3.11+ in a virtual environment. From a checkout, run
+The refund sandbox starts a fresh shop on loopback for each test. The commands below
+use the published package and run locally without a model, API key or payment account.
+
+## Install
+
+Use Python 3.11 or newer. Start in an empty directory with a virtual environment active.
+
+<details>
+<summary>Create and activate a virtual environment</summary>
+
+**macOS and Linux** (Bash or Zsh)
 
 ```bash
-python -m pip install ".[pytest]"
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**Windows** (PowerShell)
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+</details>
+
+Install the latest release from [PyPI](https://pypi.org/project/resolvelab/) and run
+the first check.
+
+```bash
+pip install resolvelab
 resolvelab demo --policy same-key
+```
+
+Look for `PASS`, one refund (`refunds_committed`) and a total of 10 (`refunded_total`).
+The shop accepts two writes but refunds only once. To check the installed version and
+location, run `python -m pip show resolvelab`. If your shell cannot find the CLI,
+try `python -m resolvelab demo --policy same-key` in the same environment.
+
+## Create a scenario
+
+```bash
 resolvelab init
 resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
 ```
 
-You can also install the built wheel and pytest in an empty directory. All four commands
-after installation work outside the repository. To keep multiple examples, pass a new
-directory to `resolvelab init`. It refuses to overwrite an existing scenario.
+`init` creates `scenarios/refund.yaml` once and refuses to overwrite it. Edit the file
+and repeat only the `test` command. The default `verify` policy reads the order after
+the 502. The JSON report records the outcome and the JUnit report contains one test.
 
 ## Inspect the failure
 
@@ -61,10 +97,21 @@ Never run an untrusted agent.
 
 ### pytest
 
-Opt in by adding `pytest_plugins = ["resolvelab.pytest_plugin"]` to your top-level
-`conftest.py`. The fixture raises an assertion for a failed verdict and returns the full
-verdict on success. You can also import `assert_scenario` or `evaluate` from
-`resolvelab.testing` without pytest.
+The CLI and Python helpers work with the base package. To run the same agent under
+pytest, install the optional extra in your active environment.
+
+```bash
+pip install "resolvelab[pytest]"
+```
+
+Register the fixture in your top-level `conftest.py`.
+
+```python
+pytest_plugins = ["resolvelab.pytest_plugin"]
+```
+
+Save this test as `test_refund.py` beside `my_agent.py`. The fixture raises an assertion
+for a failed verdict and returns the full verdict on success.
 
 ```python
 from my_agent import agent
@@ -76,9 +123,13 @@ def test_refund(resolvelab_case):
     assert result["refunds_committed"] == 1
 ```
 
-Run `python -m pytest -q`. The checkout also has a [standalone pytest example](../examples/test_refund.py).
-When testing recovery from a specific fault, check that it fired. An agent may reach
-a valid outcome without exercising the intended recovery path.
+```bash
+python -m pytest -q test_refund.py
+```
+
+Check that the intended fault fired. An agent may reach a valid outcome without
+exercising the recovery path. See the [standalone pytest example](../examples/test_refund.py)
+or import `assert_scenario` and `evaluate` from `resolvelab.testing` for use outside pytest.
 
 ### Your own sandbox
 
@@ -96,10 +147,17 @@ sibling records and account for pagination.
 
 ## CI outputs
 
-The [GitHub Actions example](../examples/github-actions.yml) pins the published package.
-Use a verified local wheel until that version is available, then replace the demo
-with your agent's test. Upload the compact results only. Never give untrusted pull
-requests access to service credentials. Run deterministic scenarios on PRs and reserve
+Copy the [GitHub Actions example](../examples/github-actions.yml) to
+`.github/workflows/refund.yml` in your project. It pins the PyPI release, runs the
+passing demo and uploads JSON and JUnit reports even when a check fails. Once you
+commit `my_agent.py` and `scenarios/refund.yaml`, replace the demo step with
+
+```bash
+python -m resolvelab test scenarios/refund.yaml --agent my_agent:agent --output runs/check.json --junit runs/check.xml
+```
+
+Install any dependencies your agent needs in the same job. Upload only compact
+reports. Never give untrusted pull requests access to service credentials. Reserve
 metered inference for trusted jobs.
 
 | Code | Meaning for `demo`, `test` and `casedesk check` |

@@ -1,6 +1,9 @@
 # Contributing to ResolveLab
 
-Install Python 3.11+ and create a virtual environment:
+To test your own agent, use `pip install resolvelab` and follow the
+[quickstart](docs/quickstart.md). To change ResolveLab itself, clone your fork,
+activate a separate Python 3.11+ virtual environment and run these commands from
+the repository root. The editable install uses the same constraints as CI.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[dev]"

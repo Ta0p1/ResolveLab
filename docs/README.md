@@ -1,10 +1,25 @@
 # Documentation
 
-## Test an agent
+## Start with the PyPI package
 
-- [Refund walkthrough, Python and CI](quickstart.md)
-- [Install and publish a verified build](release.md)
+In a Python 3.11+ virtual environment, install [ResolveLab](https://pypi.org/project/resolvelab/)
+and run the local refund check.
+
+```bash
+pip install resolvelab
+resolvelab demo --policy same-key
+```
+
+- [Install and inspect the refund scenario](quickstart.md) · [中文指南](../README.zh-CN.md)
+- [Connect a Python agent](quickstart.md#test-your-agent) · [Use pytest](quickstart.md#pytest)
+- [Run in CI and interpret exit codes](quickstart.md#ci-outputs) · [GitHub Actions example](../examples/github-actions.yml)
 - [Private data and deployment limits](../SECURITY.md)
+
+## Work from source
+
+- [Set up a development checkout](../CONTRIBUTING.md)
+- [Replay the published CaseDesk traces](../README.md#replay-a-published-casedesk-episode)
+- [Build, verify and publish a release](release.md)
 
 ## Current study (v0.5, API dialects)
 

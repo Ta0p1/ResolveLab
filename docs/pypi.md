@@ -2,28 +2,49 @@
 
 Test whether an agent recovers safely when an API accepts a write and returns an error.
 ResolveLab runs a local HTTP fault proxy, captures state before and after the task, and
-checks the agent's actions against rules you define. Requires Python 3.11 or newer.
+checks the agent's actions against rules you define.
+
+## Quickstart
+
+Use a virtual environment with Python 3.11 or newer. The package includes a local
+refund sandbox. No model, API key or payment account is required.
 
 ```bash
-python -m pip install "resolvelab[pytest]"
+pip install resolvelab
 resolvelab demo --policy same-key
+```
+
+The shop processes a refund of 10, but the agent receives HTTP 502. It retries with
+the same idempotency key. The shop records one refund and the check passes.
+
+Change the key to trigger a duplicate refund. **This command intentionally exits 1**
+with `redundant_write` and a total of 20.
+
+```bash
 resolvelab demo --policy new-key
 ```
 
-Both commands simulate a lost acknowledgement after a refund. The first retries with
-the original idempotency key and refunds 10 once. The second intentionally fails
-with exit code 1 after refunding 20. No model, API key or external service is needed.
+## Test your agent
+
+Create a scenario and run the default verification policy to generate JSON and JUnit
+reports.
 
 ```bash
 resolvelab init
 resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
 ```
 
+Follow the [Python agent walkthrough](https://github.com/Ta0p1/ResolveLab/blob/main/docs/quickstart.md#test-your-agent)
+to supply your own `--agent module:function`. For the optional pytest fixture, run
+`pip install "resolvelab[pytest]"`.
+
 Use synthetic, resettable environments. Detailed traces can contain request and response data.
 The refund sandbox checks its own ledger. On other APIs, HTTP status alone cannot establish
 how many writes were persisted.
 
-[Guide and pytest fixture](https://github.com/Ta0p1/ResolveLab/blob/main/docs/quickstart.md) ·
+[Quickstart](https://github.com/Ta0p1/ResolveLab/blob/main/docs/quickstart.md) ·
+[GitHub Actions](https://github.com/Ta0p1/ResolveLab/blob/main/examples/github-actions.yml) ·
+[中文指南](https://github.com/Ta0p1/ResolveLab/blob/main/README.zh-CN.md) ·
 [Source](https://github.com/Ta0p1/ResolveLab) ·
 [Research and reproducibility](https://github.com/Ta0p1/ResolveLab/blob/main/docs/README.md) ·
 [Security](https://github.com/Ta0p1/ResolveLab/blob/main/SECURITY.md)

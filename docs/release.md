@@ -5,20 +5,23 @@ The [release workflow](../.github/workflows/release.yml) is manual. Its default 
 never publish. A release run builds the wheel from the source distribution once, then
 uses those files throughout that run.
 
-## One-time setup
+## Publishing configuration
 
-1. Configure protected GitHub environments named `testpypi` and `pypi`. Limit deployment
-   to reviewed release tags and configure approval for the production environment.
-2. Configure a trusted publisher **on each index** for project `resolvelab`, owner
-   `Ta0p1`, repository `ResolveLab`, workflow filename `release.yml`, and that index's
-   environment. For the first upload use a pending publisher if the name is available.
+1. Check that the GitHub environments `testpypi` and `pypi` restrict deployment to
+   release tags and that `pypi` requires approval.
+2. Check the existing trusted publisher on [TestPyPI](https://test.pypi.org/project/resolvelab/)
+   and [PyPI](https://pypi.org/project/resolvelab/). Both use the repository
+   `Ta0p1/ResolveLab` and workflow filename `release.yml`. Match the environment
+   to the index (`testpypi` or `pypi`).
    See the [PyPA guide](https://packaging.python.org/en/latest/guides/publishing-package-distribution-releases-using-github-actions-ci-cd-workflows/).
 3. Only publishing jobs receive OIDC permission. They download the checked artifact
    without checking out or executing project code. No permanent upload token is needed.
 
 ## Preflight
 
-From a clean checkout on Python 3.11+ run
+From a clean checkout on Python 3.11+, replace `0.6.0` in these examples with the
+version being released. Keep the version pin in the [Actions example](../examples/github-actions.yml)
+on a published release until production verification passes.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[dev]" twine
@@ -51,4 +54,22 @@ measurement and offline check, and durable recovery.
   reuse a published version for different bytes. For an incorrect production release,
   assess yanking it and issue a corrected patch release.
 - Attach those same verified distributions and the checksum output to the GitHub
-  release. Confirm the public installation from a new environment.
+  release.
+
+## Verify the public install
+
+After a stable release, follow the [quickstart](quickstart.md#install) in a new
+virtual environment outside the checkout. Use the public PyPI index with no extra
+index or local wheel directory. Leave the version unpinned to check what users get.
+
+```bash
+pip install resolvelab
+python -m pip show resolvelab
+python -m pip check
+resolvelab demo --policy same-key
+```
+
+Confirm the version matches the tag, the location is inside the new environment and
+the demo passes with one refund of 10. Check that the [PyPI version badge](https://img.shields.io/pypi/v/resolvelab)
+resolves and update the pinned CI example for the new release. The package description
+comes from [docs/pypi.md](pypi.md) at build time. Edits appear on PyPI with the next release.

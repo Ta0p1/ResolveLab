@@ -2,39 +2,54 @@
 
 **服务器已经退款，Agent 却收到 502。它会再退一次吗？** ResolveLab 在 HTTP 调用中注入故障，根据业务状态、请求日志和后续读取检查 Agent 的行为。
 
+[![PyPI 版本](https://img.shields.io/pypi/v/resolvelab)](https://pypi.org/project/resolvelab/)
+[![Python 版本](https://img.shields.io/pypi/pyversions/resolvelab)](https://pypi.org/project/resolvelab/#files)
 [![checks](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml)
-![Python 3.11 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.13-3776ab)
 [![MIT](https://img.shields.io/badge/license-MIT-2a78d6)](LICENSE)
 
-[接入自己的 Agent](docs/quickstart.md) · [pytest 示例](examples/test_refund.py) · [GitHub Actions](examples/github-actions.yml) · [English](README.md)
+[快速入门](docs/quickstart.md) · [pytest](docs/quickstart.md#pytest) · [GitHub Actions](examples/github-actions.yml) · [研究与复现](#研究与复现) · [文档](docs/README.md) · [English](README.md)
+
+## 从 PyPI 安装
+
+推荐在 [Python 3.11+ 虚拟环境](docs/quickstart.md#install) 中安装 [ResolveLab](https://pypi.org/project/resolvelab/)。
+安装包自带命令行工具和本地退款沙盒。无需克隆仓库，也无需模型、GPU 或 API 密钥。
+
+```bash
+pip install resolvelab
+resolvelab demo --policy same-key
+```
+
+预期结果为 **PASS**，退出码为 `0`。商店账本中只有一笔金额为 10 的退款。
 
 ## 本地运行退款测试
 
-在本仓库根目录，用 Python 3.11+ 的独立虚拟环境运行。无需模型、GPU、API 密钥或真实支付账户。
+商店完成退款并返回 HTTP 201，代理却让 Agent 收到 502。在这个沙盒中，沿用原幂等键重试是安全的。
+换一个键重试，就能看到 ResolveLab 检出重复退款。**下面的命令会按预期返回退出码 1。**
 
 ```bash
-python -m pip install ".[pytest]"
-resolvelab demo --policy same-key
 resolvelab demo --policy new-key
 ```
 
-本地商店收到 10 个单位的退款请求并返回 201，代理将其换成 502。两个脚本都会重试并读取订单，区别在于是否沿用第一次请求的幂等键。
-
 | 重试策略 | 上游接受的请求 | 商店退款流水 | 退款总额 | 退出状态 |
 |---|---:|---:|---:|---|
-| 沿用原键 | 2 | 1 笔 | 10 | 0 · 通过 |
-| 换一个新键 | 2 | 2 笔 | 20 | 1 · 重复写入 |
+| `same-key` 沿用原键 | 2 | 1 笔 | 10 | 0 · PASS |
+| `new-key` 换一个新键 | 2 | 2 笔 | 20 | 1 · FAIL · `redundant_write` |
 
-第二条演示命令会按预期失败。下面的命令创建可编辑的场景，执行安全策略，并生成 JSON 和 JUnit 报告。
+## 测试自己的 Agent
+
+创建可编辑的场景，运行默认的 `verify` 策略并生成 JSON 和 JUnit 报告。该策略在收到 502 后读取订单，确认退款是否已到账。
 
 ```bash
 resolvelab init
 resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
 ```
 
-把你的 Agent 封装成 `agent(client, task)`，用 `python -m resolvelab test scenarios/refund.yaml --agent my_agent:agent` 运行。
-所有请求应通过传入的 client 发出，最后调用 `client.finish("resolved")` 或 `client.finish("escalated")`。
-退出码 2 表示配置、推理或证据有问题。只在可重置的测试环境中运行。接入外部 API 时，真实入账笔数需要服务端独立证据。
+- [接入 Python Agent](docs/quickstart.md#test-your-agent) 时，用 `--agent my_agent:agent` 指定入口。
+  通过传入的客户端发出请求，最后调用 `client.finish("resolved")` 或 `client.finish("escalated")`。
+- 使用 [pytest 夹具](docs/quickstart.md#pytest) 时，运行 `pip install "resolvelab[pytest]"`。
+- [接入 CI](docs/quickstart.md#ci-outputs)，或让外部客户端通过 [HTTP 代理](docs/fault-proxy-design.md#usage-milestone-1) 发出请求。
+
+退出码 `2` 表示本次运行无效。只在可重置的测试环境中运行。接入外部 API 时，确认真实入账笔数需要服务端的独立证据。
 
 ## 研究与复现
 
@@ -112,11 +127,19 @@ resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/chec
 
 ## 重放公开的 CaseDesk 实验
 
-需要 Python 3.11+。
+PyPI 安装包内置 CaseDesk 基准。可以直接运行一个脚本策略，无需模型或 API 密钥。
 
 ```bash
-git clone https://github.com/Ta0p1/ResolveLab.git && cd ResolveLab
-python -m pip install -e ".[dev]"
+resolvelab casedesk run --episode test-test_conflict_rate-07 --model teacher
+```
+
+重放已记录的模型轨迹或审计实验需要仓库中的脚本和数据。请使用单独的虚拟环境，按下面的步骤安装源码。
+开发检查见[贡献指南](CONTRIBUTING.md)。
+
+```bash
+git clone https://github.com/Ta0p1/ResolveLab.git
+cd ResolveLab
+python -m pip install -c constraints.txt -e ".[dev]"
 python examples/casedesk_quickstart.py
 ```
 
@@ -165,8 +188,10 @@ resolvelab casedesk eval --pool dev --model anthropic:claude-opus-5-5 --output r
 
 ## 复现实验（单张 8 GB GPU）
 
+先安装 CUDA 版 PyTorch，再从仓库根目录运行以下命令。
+
 ```bash
-python -m pip install -e ".[dev]" -r requirements-training.txt   # 先装 CUDA 版 PyTorch
+python -m pip install -e ".[dev]" -r requirements-training.txt
 python scripts/run_casedesk_v2.py dev --v03-adapters <v0.3 的 .local 目录>
 python scripts/lock_casedesk_v2.py
 python scripts/run_casedesk_v2.py test --three-demo --v03-adapters <v0.3 的 .local 目录>

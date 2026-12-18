@@ -1,5 +1,16 @@
 # Evaluate your own model on CaseDesk
 
+The [PyPI package](https://pypi.org/project/resolvelab/) includes the CaseDesk
+benchmark. Run `pip install resolvelab` in a [Python 3.11+ environment](quickstart.md#install).
+To check the setup without a model, run the scripted teacher first.
+
+```bash
+resolvelab casedesk run --episode test-test_conflict_rate-07 --model teacher
+```
+
+For the following examples, start Ollama and pull `qwen3:4b`. See the
+[provider table](#models) for other backends.
+
 ```bash
 resolvelab casedesk episodes --pool dev                       # list registered episodes
 resolvelab casedesk run --episode test-test_conflict_rate-07 --model ollama:qwen3:4b
