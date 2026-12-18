@@ -2,6 +2,7 @@ import json
 import os
 import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -20,6 +21,19 @@ from .store import Store
 
 STATIC = Path(__file__).parent / "static"
 ID_PATTERN = re.compile(r"^[a-f0-9]{32}$")
+
+
+def read_report_snapshot(read):
+    """Windows can briefly deny access while the worker replaces a report."""
+    for attempt in range(5):
+        try:
+            return read()
+        except PermissionError as exc:
+            if attempt == 4:
+                raise HTTPException(
+                    503, "Evaluation report unavailable", headers={"Retry-After": "1"}
+                ) from exc
+            time.sleep(0.01 * 2**attempt)
 
 
 class RunRequest(BaseModel):
@@ -135,8 +149,13 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/evaluations")
     def reports():
-        paths = sorted((root / "reports").glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-        return [json.loads(p.read_text(encoding="utf-8")) for p in paths[:20]]
+        def latest():
+            paths = sorted(
+                (root / "reports").glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+            )
+            return [json.loads(p.read_text(encoding="utf-8")) for p in paths[:20]]
+
+        return read_report_snapshot(latest)
 
     @app.post("/api/evaluations", status_code=201)
     def start_eval(body: EvalRequest):
@@ -173,9 +192,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if not ID_PATTERN.fullmatch(report_id):
             raise HTTPException(404, "Unknown evaluation")
         path = root / "reports" / f"{report_id}.json"
-        if not path.exists():
-            raise HTTPException(404, "Unknown evaluation")
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            return read_report_snapshot(lambda: json.loads(path.read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            raise HTTPException(404, "Unknown evaluation") from None
 
     @app.get("/")
     def index():

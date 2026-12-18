@@ -1,5 +1,6 @@
 import json
 import time
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -50,6 +51,39 @@ def test_http_run_evaluation_and_export(tmp_path):
         report = wait_for(client, f"/api/evaluations/{ev.json()['id']}")
         assert report["completed"] == 6
         assert report["status"] == "completed"
+
+
+def test_report_reader_handles_transient_and_permanent_file_contention(tmp_path, monkeypatch):
+    report_id = "b" * 32
+    path = tmp_path / "reports" / f"{report_id}.json"
+    path.parent.mkdir()
+    path.write_text('{"status":"completed"}', encoding="utf-8")
+    original = Path.read_text
+    denials = 0
+
+    def read(candidate, *args, **kwargs):
+        nonlocal denials
+        if candidate == path and denials:
+            denials -= 1
+            raise PermissionError("private path")
+        return original(candidate, *args, **kwargs)
+
+    with TestClient(create_app(tmp_path)) as client:
+        monkeypatch.setattr(Path, "read_text", read)
+        collection = "/api/evaluations"
+        item = f"{collection}/{report_id}"
+        for endpoint in (item, collection):
+            denials = 2
+            response = client.get(endpoint)
+            assert response.status_code == 200 and denials == 0
+            assert response.json() == (
+                {"status": "completed"} if endpoint == item else [{"status": "completed"}]
+            )
+        denials = 100
+        response = client.get(item)
+        assert response.status_code == 503 and response.headers["retry-after"] == "1"
+        assert "private path" not in response.text
+        assert client.get(f"{collection}/{'c' * 32}").status_code == 404
 
 
 def test_invalid_requests_and_cross_origin_are_rejected(tmp_path):
