@@ -10,7 +10,25 @@ import sys
 
 
 def main():
+    try:
+        dispatch()
+    except SystemExit as exc:
+        # Legacy subcommands use SystemExit(message) for invalid command lines.
+        if not isinstance(exc.code, str):
+            raise
+        print(exc.code, file=sys.stderr)
+        sys.exit(2)
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(f"Cannot complete command: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+
+def dispatch():
     argv = sys.argv[1:]
+    if argv[:1] in (["demo"], ["init"], ["test"]):
+        from .test_cli import main as test_cli
+
+        sys.exit(test_cli(argv))
     if argv[:1] == ["casedesk"]:
         from .casedesk.cli import main as casedesk
 
@@ -24,6 +42,9 @@ def main():
 
         sys.exit(proxy(argv[1:]))
     if argv[:1] in ([], ["-h"], ["--help"]):
+        print("Offline refund example: resolvelab demo")
+        print("Create a scenario: resolvelab init")
+        print("Run a scenario: resolvelab test --help")
         print("CaseDesk benchmark commands: resolvelab casedesk --help")
         print("Durable recovery (crashes, restarts, races): resolvelab durable --help")
         print("Fault proxy for any HTTP service: resolvelab proxy --help\n")

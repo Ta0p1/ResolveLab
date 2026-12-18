@@ -18,6 +18,7 @@ import time
 
 import httpx
 
+from ..privacy import contains_credentials, safe_endpoint
 from .base import fail, parse_action, portable_schema
 
 
@@ -27,7 +28,7 @@ class OpenAICompatibleProvider:
         model,
         *,
         base_url=None,
-        api_key_env="OPENAI_API_KEY",
+        api_key_env=None,
         max_output=192,
         temperature="0",
         token_field="max_tokens",
@@ -40,6 +41,12 @@ class OpenAICompatibleProvider:
         if not isinstance(self.extra, dict):
             raise ValueError("extra must be a JSON object")
         base_url = base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+        safe_endpoint(base_url)
+        if contains_credentials(self.extra):
+            raise ValueError("Credentials cannot be included in extra")
+        # A locally configured compatible endpoint must never inherit the OpenAI key.
+        if api_key_env is None and base_url.rstrip("/") == "https://api.openai.com/v1":
+            api_key_env = "OPENAI_API_KEY"
         headers = {}
         key = os.environ.get(api_key_env) if api_key_env else None
         if key:
@@ -65,14 +72,18 @@ class OpenAICompatibleProvider:
             "retries": 0,
         }
 
-    def next(self, messages):
+    def next(self, messages, *, schema=None, parser=parse_action):
         start = time.perf_counter()
         request = {
             "model": self.model,
             "messages": messages,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "tool_action", "strict": self.strict, "schema": self.schema},
+                "json_schema": {
+                    "name": "tool_action",
+                    "strict": self.strict,
+                    "schema": self.schema if schema is None else schema,
+                },
             },
             self.token_field: self.max_output,
         }
@@ -94,4 +105,4 @@ class OpenAICompatibleProvider:
             fail("refusal", f"Model refused: {message['refusal'][:200]}", usage, seconds)
         if choice.get("finish_reason") == "length":
             fail("max_tokens", "Output stopped at the token limit", usage, seconds)
-        return parse_action((message.get("content") or "").strip(), usage, seconds)
+        return parser((message.get("content") or "").strip(), usage, seconds)

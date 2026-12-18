@@ -5,26 +5,22 @@
     {"name": "wait", "arguments": {"seconds": 2}}
     {"name": "finish", "arguments": {"outcome": "resolved", "summary": "..."}}
 
-The providers (``resolvelab.providers``) were built for CaseDesk's six tools: each reads its
-output schema from ``provider.schema`` and validates the model's text with the module-level
-``parse_action``. This agent sets the schema to the one above and, for the duration of each
-call, swaps that module's ``parse_action`` for the proxy's validator. Nothing else about the
-provider changes: the same request settings, no repair, no retry. A reply that is not a
-valid action ends the episode, as it does in CaseDesk. Because the swap is module-wide, do
-not run a CaseDesk episode with the same provider type in another thread at the same time.
+Each provider accepts a per-call schema and parser. Proxy and CaseDesk calls can use
+independent provider instances concurrently without changing process-wide state.
 
 The system prompt describes the protocol only. What the service's endpoints are and how
 they behave belongs to the scenario's ``api`` text; the prompt gives no recovery advice.
 """
 
-import contextlib
 import json
-import sys
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..policies import PolicyResponseError
+from ..privacy import REDACTED, contains_credentials
+from .log import logged_headers
+from .scenario import REDACT
 
 SYSTEM = """You operate an HTTP API to complete a task. Each turn, return ONLY one JSON action
 with keys name and arguments:
@@ -124,17 +120,6 @@ def parse_action(text, usage, seconds):
     return action, usage, seconds
 
 
-@contextlib.contextmanager
-def proxy_actions(provider):
-    module = sys.modules[type(provider).__module__]
-    original = module.parse_action
-    module.parse_action = parse_action
-    try:
-        yield
-    finally:
-        module.parse_action = original
-
-
 def initial_messages(task, api=None):
     content = f"Task:\n{task}"
     if api:
@@ -142,38 +127,31 @@ def initial_messages(task, api=None):
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}]
 
 
-def observation(response):
+def observation(response, redact=REDACT):
     try:
         body = response.json()
     except ValueError:
         body = response.text
-    headers = {
-        k: v
-        for k, v in sorted(response.headers.items())
-        if k not in {"content-length", "date", "server", "connection"}
-    }
+    if contains_credentials(body):
+        body = REDACTED
+    headers = logged_headers(response.headers, redact)
     return {"status": response.status_code, "headers": headers, "body": body}
 
 
 class ModelAgent:
     """Drives one episode with a provider instance from ``make_provider``."""
 
-    def __init__(self, provider, max_steps=24):
-        module = sys.modules.get(type(provider).__module__)
-        if not hasattr(provider, "schema") or not hasattr(module, "parse_action"):
-            raise TypeError(
-                f"{type(provider).__name__} does not take an output schema and parse_action; "
-                "it cannot drive a proxy scenario"
-            )
+    def __init__(self, provider, max_steps=24, *, redact=REDACT):
         self.provider, self.max_steps = provider, max_steps
-        provider.schema = action_schema()
+        self.schema = action_schema()
+        self.redact = REDACT | set(redact)
         self.messages, self.decisions, self.error = [], [], None
 
     def next(self, messages):
-        with proxy_actions(self.provider):
-            return self.provider.next(messages)
+        return self.provider.next(messages, schema=self.schema, parser=parse_action)
 
     def __call__(self, client, task, api=None):
+        self.decisions, self.error = [], None
         self.messages = initial_messages(task, api)
         for step in range(self.max_steps):
             try:
@@ -183,6 +161,9 @@ class ModelAgent:
                 self.decisions.append(
                     {"step": step, "error": str(exc), "usage": exc.usage, "seconds": exc.seconds}
                 )
+                return
+            except Exception:
+                self.error = "inference_error"
                 return
             self.decisions.append({"step": step, "action": action, "usage": usage, "seconds": seconds})
             name, arguments = action["name"], action["arguments"]
@@ -204,13 +185,14 @@ class ModelAgent:
             )
         self.error = "max_steps"
 
-    @staticmethod
-    def send(client, arguments):
+    def send(self, client, arguments):
         path = arguments["path"]
-        if not path.startswith("/") or path.startswith(client.control_prefix):
+        if not path.startswith("/") or path.startswith(("//", client.control_prefix)) or "\\" in path:
             return {"error": "path must start with / and name an endpoint of the service"}
         headers = {h["name"]: h["value"] for h in arguments["headers"]}
         content = arguments["body"].encode("utf-8") if arguments["body"] else None
         if content and not any(k.lower() == "content-type" for k in headers):
             headers["Content-Type"] = "application/json"
-        return observation(client.request(arguments["method"], path, headers=headers, content=content))
+        return observation(
+            client.request(arguments["method"], path, headers=headers, content=content), self.redact
+        )

@@ -60,10 +60,12 @@ class AnthropicProvider:
             rest.append(messages[self.static + 2 * k + 1])
         return system, rest
 
-    def next(self, messages):
+    def next(self, messages, *, schema=None, parser=parse_action):
         start = time.perf_counter()
         system, conversation = self._conversation(messages)
-        output_config = {"format": {"type": "json_schema", "schema": self.schema}}
+        output_config = {
+            "format": {"type": "json_schema", "schema": self.schema if schema is None else schema}
+        }
         if self.effort:
             output_config["effort"] = self.effort
         response = self.client.messages.create(
@@ -90,6 +92,6 @@ class AnthropicProvider:
         if response.stop_reason == "max_tokens":
             fail("max_tokens", "Response stopped at max_tokens", usage, seconds)
         text = next((block.text for block in response.content if block.type == "text"), "")
-        result = parse_action(text.strip(), usage, seconds)
+        result = parser(text.strip(), usage, seconds)
         self.turns.append(response.content)
         return result

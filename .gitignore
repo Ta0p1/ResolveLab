@@ -11,3 +11,6 @@ dist/
 *.sqlite*
 node_modules/
 artifacts/browser/
+/runs/
+*.report.json
+*-seed*.jsonl
