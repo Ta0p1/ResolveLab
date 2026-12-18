@@ -38,7 +38,7 @@ import json
 from collections import Counter
 
 from .log import FORMAT, Request, body_value, decode_body, read_log
-from .matcher import METHODS, WRITE, json_body, lookup
+from .matcher import METHODS, WRITE, json_body, json_equal, lookup
 from .probe import changes, covers, find, validate_probe
 from .scenario import Scenario
 
@@ -81,7 +81,11 @@ def distinct_commits(committed, header):
 
 
 def matches(expected, body):
-    return all(lookup(body, field) == (True, value) for field, value in expected.items())
+    for field, value in expected.items():
+        present, actual = lookup(body, field)
+        if not present or not json_equal(actual, value):
+            return False
+    return True
 
 
 def validate_evidence(records, scenario):
@@ -219,7 +223,7 @@ def grade(source, scenario=None):
                             "expected": value,
                             "actual": actual if present else None,
                             "present": present,
-                            "passed": present and actual == value,
+                            "passed": present and json_equal(actual, value),
                         }
                     )
             exact = all(f["passed"] for f in fields)
@@ -379,6 +383,7 @@ def grade(source, scenario=None):
         category = "unfinished"
     return {
         "grader": GRADER,
+        "grader_revision": 1,
         "scenario": scenario.name,
         "scenario_sha256": scenario.sha256,
         "recorded_scenario_sha256": logged.sha256,

@@ -19,7 +19,7 @@ import os
 import httpx
 
 from .log import private_body
-from .matcher import compile_template, lookup
+from .matcher import compile_template, json_equal, lookup
 
 MISSING = object()
 
@@ -121,7 +121,7 @@ def changes(specs, before, after):
         b, a = resources(spec, b_record), resources(spec, a_record)
         for path in sorted(set(b) | set(a)):
             old, new = b.get(path), a.get(path)
-            if old == new:
+            if json_equal(old, new):
                 continue
             if old is None or new is None or old.get("status") != new.get("status"):
                 found.setdefault((path, None), (old, new))
@@ -129,7 +129,7 @@ def changes(specs, before, after):
             ob, nb = old.get("body"), new.get("body")
             if isinstance(ob, dict) and isinstance(nb, dict):
                 for field in sorted(set(ob) | set(nb)):
-                    if ob.get(field, MISSING) != nb.get(field, MISSING):
+                    if not json_equal(ob.get(field, MISSING), nb.get(field, MISSING)):
                         found.setdefault((path, field), (ob.get(field), nb.get(field)))
             else:
                 found.setdefault((path, None), (old, new))

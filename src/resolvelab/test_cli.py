@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 
 from .proxy import ScenarioError, UpstreamRefused
+from .proxy.scenario import DocumentError
 from .reporting import add_outputs, checked_paths, emit
 from .testing import REFUND, evaluate
 
@@ -43,6 +44,8 @@ def load_agent(spec):
 
 def diagnostic(exc):
     """Keep arbitrary exception text, URLs and tracebacks out of CI artifacts."""
+    if isinstance(exc, DocumentError):
+        return str(exc)
     if isinstance(exc, UpstreamRefused):
         return "Upstream refused. Check the test host and allow_hosts"
     if isinstance(exc, ScenarioError):
@@ -96,6 +99,7 @@ def main(argv=None):
             "name": verdict["scenario"],
             "seed": args.seed,
             "grader": verdict["grader"],
+            "grader_revision": verdict["grader_revision"],
             "gate": "PASS" if verdict["passed"] else "FAIL",
             "reason": verdict["failure_category"] or "all checks passed",
             "failed_rules": failed,

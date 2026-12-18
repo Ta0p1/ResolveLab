@@ -35,7 +35,15 @@ from urllib.parse import urlsplit
 
 from ..privacy import contains_credentials, sensitive, sensitive_query
 from .faults import build_faults
-from .matcher import PLACEHOLDER, Matcher, ScenarioError, compile_template, lookup, parse_methods
+from .matcher import (
+    PLACEHOLDER,
+    Matcher,
+    ScenarioError,
+    compile_template,
+    json_equal,
+    lookup,
+    parse_methods,
+)
 
 KEYS = {
     "name",
@@ -157,7 +165,7 @@ class Denial:
             return False
         for field, expected in (self.body or {}).items():
             present, actual = lookup(body, field)
-            if not present or actual != expected:
+            if not present or not json_equal(actual, expected):
                 return False
         return True
 
@@ -484,19 +492,69 @@ def overridden(data, params=None, upstream=None):
     return data
 
 
+class DocumentError(ScenarioError):
+    """A safe diagnostic without source lines, arbitrary keys or field values."""
+
+    def __init__(self, code, message, line=None, column=None):
+        self.code, self.line, self.column = code, line, column
+        super().__init__(message + (f" at line {line}, column {column}" if line else ""))
+
+
+def _unique_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise DocumentError("duplicate_key", "Duplicate JSON key")
+        out[key] = value
+    return out
+
+
+def _yaml(text):
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            if not isinstance(node, yaml.MappingNode):
+                raise DocumentError("invalid_yaml", "Not a mapping")
+            self.flatten_mapping(node)
+            seen = set()
+            for key_node, _ in node.value:
+                mark = key_node.start_mark
+                key = self.construct_object(key_node, deep=deep)
+                if not isinstance(key, str):
+                    raise DocumentError(
+                        "invalid_key", "Expected a string key", mark.line + 1, mark.column + 1
+                    )
+                if key in seen:
+                    raise DocumentError(
+                        "duplicate_key", "Duplicate YAML key", mark.line + 1, mark.column + 1
+                    )
+                seen.add(key)
+            return super().construct_mapping(node, deep)
+
+    try:
+        return yaml.load(text, Loader=Loader)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        loc = () if mark is None else (mark.line + 1, mark.column + 1)
+        raise DocumentError("invalid_yaml", "Document is not valid YAML", *loc) from None
+
+
 def read_scenario(path):
     """Parse a scenario document before resolving its upstream."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
-        data = json.loads(text)
-    else:
-        import yaml
-
         try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            raise ScenarioError(f"{path}: not valid YAML: {exc}") from exc
+            data = json.loads(text, object_pairs_hook=_unique_pairs)
+        except json.JSONDecodeError as exc:
+            raise DocumentError("invalid_json", "Invalid JSON", exc.lineno, exc.colno) from None
+    else:
+        data = _yaml(text)
+    try:
+        json.dumps(data, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        raise DocumentError("invalid_value", "Expected finite JSON-compatible data") from None
     if not isinstance(data, dict):
         raise ScenarioError("A scenario must be a mapping")
     return data

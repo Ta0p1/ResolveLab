@@ -15,6 +15,7 @@ from .. import __version__
 from .engine import Proxy
 from .grading import GRADER, grade
 from .log import FORMAT, REDACTED, EpisodeLog, Request, decode_body, read_log
+from .matcher import json_equal
 from .probe import take, validate_probe
 from .scenario import Scenario
 from .server import ProxyServer
@@ -45,6 +46,7 @@ class Episode:
                     "scenario_sha256": self.scenario.sha256,
                     "seed": self.seed,
                     "grader": GRADER,
+                    "grader_revision": 1,
                     "resolvelab": __version__,
                 }
             )
@@ -206,7 +208,7 @@ def replay(source, *, upstream=None, headers=None, transport=None):
     mismatches = [
         {"index": i, "logged": a, "replayed": b}
         for i, (a, b) in enumerate(zip(logged, replayed))
-        if a != b
+        if not json_equal(a, b)
     ]
     if len(logged) != len(replayed):
         mismatches.append(

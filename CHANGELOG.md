@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — 2026-12-18
+
+- Reject duplicate YAML and JSON keys before running a scenario, including ambiguous YAML merges.
+  Rerun affected scenarios from their original source. Parsed logs cannot recover overwritten rules.
+- Proxy v2 revision 1 distinguishes booleans from numbers in nested assertions, changes, denials
+  and request predicates. Regrading an older log under this revision may change its outcome.
+  Logs and verdicts record the grader revision when known.
+
 ## 0.6.0 — 2026-12-18
 
 ### Release

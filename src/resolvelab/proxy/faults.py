@@ -28,6 +28,7 @@ from .matcher import (
     ScenarioError,
     compile_template,
     json_body,
+    json_equal,
     parse_selector,
 )
 
@@ -254,7 +255,7 @@ class Revoke(Fault):
         if matcher.match(request) is None or not isinstance(body, dict):
             return None
         patched = {**body, **values}
-        if patched == body:
+        if json_equal(patched, body):
             return None
         headers = {**response.headers, "content-type": "application/json"}
         content = json.dumps(patched, sort_keys=True).encode()
