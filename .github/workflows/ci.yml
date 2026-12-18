@@ -3,6 +3,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   regression:
     runs-on: ubuntu-latest
@@ -10,8 +13,10 @@ jobs:
       matrix:
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -c constraints.txt -e ".[dev]"
@@ -24,15 +29,11 @@ jobs:
       - run: python examples/casedesk_env_loop.py
       - run: python examples/dialect_episode.py
       - run: python examples/durable_recovery.py
+      - run: python -m pytest -q examples/test_refund.py
+      - run: resolvelab demo --output runs/refund.json --junit runs/refund.xml
       - run: python -m build
-      # The wheel has to work with no repository around it.
-      - run: |
-          python -m venv "$RUNNER_TEMP/wheel"
-          "$RUNNER_TEMP/wheel/bin/pip" install -c constraints.txt dist/*.whl
-          cd "$RUNNER_TEMP"
-          "$RUNNER_TEMP/wheel/bin/resolvelab" casedesk run --episode test-test_conflict_rate-07 --model teacher
-          "$RUNNER_TEMP/wheel/bin/resolvelab" durable run --episode durable-crash_before_after-00
-          "$RUNNER_TEMP/wheel/bin/python" -c "from resolvelab.casedesk.env import CaseDeskEnv; from resolvelab.providers import STUDY; assert CaseDeskEnv().specs and STUDY.is_file()"
+      - run: python scripts/check_distribution.py dist
+      - run: python scripts/smoke_wheel.py dist/*.whl
       - run: python scripts/verify_experiment.py
       - run: python scripts/verify_http_study.py
       # Every hash is checked; replays are thinned for CI. Run without flags for the full audit.
@@ -46,16 +47,34 @@ jobs:
           python scripts/verify_http_study.py
           python scripts/verify_casedesk_v2.py --dagger-every 200 --replay-every 60
           python scripts/verify_dialect_transfer.py --dagger-every 200 --replay-every 60
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: evaluation-python-${{ matrix.python }}
-          path: artifacts/ci-evaluation.json
+          path: |
+            artifacts/ci-evaluation.json
+            runs/refund.json
+            runs/refund.xml
+
+  windows-wheel:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -c constraints.txt build
+      - run: python -m build
+      - run: python scripts/smoke_wheel.py (Get-ChildItem -Path dist -Filter *.whl).FullName
 
   training-contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - run: pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu

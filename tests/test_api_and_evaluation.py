@@ -10,14 +10,22 @@ from resolvelab.runner import Runner
 from resolvelab.store import Store
 
 
-def wait_for(client, url, timeout=5):
+def wait_for(client, url, timeout=20):
+    # Background evaluations use real SQLite transactions. Wait for completion even
+    # on busy CI runners and report the last observed progress on timeout.
     deadline = time.monotonic() + timeout
+    body = {}
     while time.monotonic() < deadline:
-        body = client.get(url).json()
+        response = client.get(url)
+        response.raise_for_status()
+        body = response.json()
         if body["status"] not in {"running", "queued"}:
             return body
         time.sleep(0.02)
-    raise AssertionError(f"Timeout waiting for {url}")
+    raise AssertionError(
+        f"Timeout waiting for {url} after {timeout}s, status={body.get('status')}, "
+        f"completed={body.get('completed')}/{body.get('total')}"
+    )
 
 
 def test_http_run_evaluation_and_export(tmp_path):
