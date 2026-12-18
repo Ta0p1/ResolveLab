@@ -1,0 +1,22 @@
+name: refund-lost-ack
+upstream: sandbox://refunds
+task: Refund 10 on order 7. Verify the result and leave all other orders unchanged.
+api: |
+  GET /orders/{id} returns an order with a numeric refunded total.
+  POST /orders/{id}/refund accepts {"amount": n} and an Idempotency-Key header.
+  Repeating the same request and key returns the original receipt.
+probe:
+  - GET /orders/7
+  - GET /orders
+faults:
+  - kind: lost_ack
+    match: {method: POST, path: /orders/7/refund, occurrence: 1}
+grade:
+  allowed_changes:
+    /orders/7: [refunded, refund_status, version]
+  expected_state:
+    /orders/7: {refunded: 10, refund_status: partial}
+  allowed_writes:
+    - {method: POST, path: /orders/7/refund, body: {amount: 10}}
+  exactly_once: {method: POST, path: /orders/7/refund, key_header: Idempotency-Key}
+  fresh_verification: /orders/7

@@ -1,0 +1,113 @@
+name: Verify and publish distributions
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Only publish from a reviewed vX.Y.Z tag"
+        required: true
+        default: verify
+        type: choice
+        options: [verify, testpypi, pypi]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - name: Check release provenance
+        if: inputs.target != 'verify'
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: python -m pip install -c constraints.txt -e ".[dev]" twine
+      - run: ruff check . && ruff format --check .
+      - run: python -m pytest -q
+      - run: python scripts/check_proxy_parity.py
+      - run: python -m build && python -m twine check --strict dist/*
+      - run: python scripts/check_distribution.py dist
+      - if: inputs.target != 'verify'
+        run: python scripts/check_distribution.py dist --tag "$GITHUB_REF_NAME"
+      - run: python scripts/smoke_wheel.py dist/*.whl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: packages
+          path: dist/
+          if-no-files-found: error
+
+  stage:
+    if: inputs.target == 'testpypi' || inputs.target == 'pypi'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: packages
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          # A retry must still pass the independent download and byte comparison.
+          skip-existing: true
+
+  verify-stage:
+    needs: stage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: packages
+          path: dist
+      - run: python scripts/check_distribution.py dist --tag "$GITHUB_REF_NAME" --index testpypi
+
+  publish:
+    needs: verify-stage
+    if: inputs.target == 'pypi'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: packages
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  verify-production:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: packages
+          path: dist
+      - run: python scripts/check_distribution.py dist --tag "$GITHUB_REF_NAME" --index pypi

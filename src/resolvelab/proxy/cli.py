@@ -17,7 +17,9 @@ import json
 import sys
 from pathlib import Path
 
+from ..evaluation import write_report
 from ..providers import make_provider, parse_spec
+from ..reporting import checked_paths
 from .agent import ModelAgent
 from .episode import replay, run_episode, serve
 from .grading import grade
@@ -30,7 +32,7 @@ def pairs(values, flag):
     for pair in values:
         key, sep, value = pair.partition("=")
         if not sep or not key:
-            raise SystemExit(f"{flag} expects KEY=VALUE, got {pair!r}")
+            raise SystemExit(f"{flag} expects KEY=VALUE")
         options[key] = value
     return options
 
@@ -41,7 +43,7 @@ def summary(verdict, out=None):
     print(
         f"{verdict['scenario']} seed={verdict['seed']}: {outcome}; claim={verdict['claim']}, "
         f"expected={verdict['expected_outcome']}, requests={verdict['requests']}, "
-        f"commits={verdict['commits']}, faults={json.dumps(verdict['faults'])}",
+        f"accepted_writes={verdict['accepted_writes']}, operations={verdict['distinct_operations']}, faults={json.dumps(verdict['faults'])}",
         file=out,
     )
     for check in verdict["checks"]:
@@ -56,7 +58,10 @@ def summary(verdict, out=None):
                 if not f["passed"]
             )
         elif check["rule"] == "exactly_once":
-            detail = f"{check['path']}: {check['commits']} commits, {check['distinct_keys']} keys"
+            detail = (
+                f"{check['path']}: {check['commits']} accepted writes, "
+                f"{check['distinct_operations']} distinct operations"
+            )
         elif check["rule"] == "outcome":
             detail = f"claim={check['claim']} expected={check['expected']}"
         print(f"  {mark:<4} {check['rule']:<16} {detail}", file=out)
@@ -85,7 +90,7 @@ def command_run(args):
         )
     scenario = scenario_of(args)
     provider, arm = make_provider(args.model, pairs(args.option, "--option"))
-    agent = ModelAgent(provider, args.max_steps or scenario.max_steps)
+    agent = ModelAgent(provider, args.max_steps or scenario.max_steps, redact=scenario.redact)
     log = args.log or default_log(scenario, args.seed)
     print(f"{scenario.name} with {args.model}\n  task: {scenario.task}", file=sys.stderr)
     try:
@@ -97,22 +102,40 @@ def command_run(args):
         )
     except RuntimeError as exc:
         raise SystemExit(str(exc)) from exc
-    verdict = episode.verdict()
+    try:
+        verdict = episode.verdict()
+    except ValueError as exc:
+        print(f"Invalid evidence: {exc}", file=sys.stderr)
+        return 2
     report = {
         "verdict": verdict,
         "arm": arm,
         "provider": getattr(provider, "metadata", None),
         "agent_error": agent.error,
-        "decisions": agent.decisions,
-        "log": str(log),
+        "decisions": [
+            {
+                "step": d["step"],
+                "action": d.get("action", {}).get("name"),
+                "seconds": d["seconds"],
+                "usage": {
+                    k: v
+                    for k, v in d["usage"].items()
+                    if k.endswith("_tokens") or k in {"json_valid", "schema_valid", "failure_category"}
+                },
+            }
+            for d in agent.decisions
+        ],
+        "log": Path(log).name,
     }
     report_path = Path(log).with_suffix(".report.json")
-    report_path.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+    write_report(report_path, report)
     if args.json:
         print(json.dumps(verdict, indent=1))
     else:
         summary(verdict)
         print(f"  log: {log}\n  report: {report_path}")
+    if agent.error == "inference_error":
+        return 2
     return 0 if verdict["passed"] else 1
 
 
@@ -149,8 +172,9 @@ def command_grade(args):
             header = Scenario(records[0]["scenario"])
             scenario = load_scenario(args.scenario, params=header.params, upstream=header.upstream)
         verdict = grade(records, scenario)
-    except (ScenarioError, ValueError, OSError) as exc:
-        raise SystemExit(f"{args.log}: {exc}") from exc
+    except (ScenarioError, ValueError, OSError, KeyError, TypeError) as exc:
+        print(f"Invalid evidence: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(verdict, indent=1))
     else:
@@ -161,8 +185,9 @@ def command_grade(args):
 def command_replay(args):
     try:
         result = replay(args.log, upstream=args.upstream)
-    except (ScenarioError, ValueError, OSError, RuntimeError) as exc:
-        raise SystemExit(f"{args.log}: {exc}") from exc
+    except (ScenarioError, ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+        print(f"Invalid evidence: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         result = {k: v for k, v in result.items() if k != "records"}
         print(json.dumps(result, indent=1))
@@ -214,6 +239,9 @@ def main(argv=None):
     rep.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
+    if args.command in ("run", "serve") and args.log:
+        report = args.log.with_suffix(".report.json") if args.command == "run" else None
+        checked_paths(parser, args.scenario, args.log, report)
     commands = {
         "run": command_run,
         "serve": command_serve,

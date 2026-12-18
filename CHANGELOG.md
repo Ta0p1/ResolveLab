@@ -1,6 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-18
+
+### Release
+
+- Add a packaged, local refund sandbox, YAML starter, Python agent adapter and opt-in
+  pytest fixture. The demo and scenario runner export compact JSON and JUnit XML.
+- Proxy grader v2 distinguishes accepted requests from inferred operations. Validate
+  probes before writes, reject incomplete evidence, scope retries to individual operations
+  and require verification after the final business write. Read complete v1 logs with the
+  new rules. New logs use format 2 and omit free-text finish summaries.
+- Reject unsafe resume changes and damaged traces. Add `casedesk check` with offline
+  verdict replay. Exit 2 identifies an invalid run, including provider outages.
+- Isolate provider parsing per call and filter structured credentials in proxy artifacts.
+  Custom OpenAI-compatible endpoints now require an explicit `api_key_env` for authentication.
+- Retry transient file access failures while the workbench reads evaluation reports
+  during atomic replacement. Persistent access failures return HTTP 503 with Retry-After.
+- Add an isolated wheel test and a manual trusted-publishing workflow for both indexes.
+- Include fault proxy milestones 1 and 2, durable recovery for CaseDesk and concurrent
+  model evaluation. Existing locks, published results, manifests, traces and snapshots
+  remain unchanged.
+
+### Evaluation
+
+- `resolvelab casedesk eval --workers N` runs N episodes at once (`casedesk/parallel.py`). The
+  report is the same, its rows are in manifest order and `--resume` works with any number of
+  workers. Each running episode has its own provider instance. `hf:` refuses more than one
+  worker; for `ollama:` set `OLLAMA_NUM_PARALLEL` to at least N.
+- Reports record a local `hf:` adapter or model directory relative to the checkout, or by its
+  name with the adapter's `adapter_sha256`, never as an absolute path.
 
 ### Durable recovery
 

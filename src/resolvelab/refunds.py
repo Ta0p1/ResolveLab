@@ -1,17 +1,18 @@
-"""A toy order service for the fault-proxy tests: not CaseDesk, and no faults of its own.
+"""Isolated in-memory refund sandbox for the CLI, pytest and proxy contract tests.
 
 - ``GET /orders/{id}`` returns the order with an ``ETag``; ``GET /orders?customer=c1`` a bare
   JSON list.
-- ``POST /orders/{id}/refund`` with ``{"amount": n}`` adds a refund. A repeated
-  ``Idempotency-Key`` gets the saved answer and refunds nothing; a new key refunds again (the
+- ``POST /orders/{id}/refund`` with ``{"amount": n}`` adds a refund. Repeating a key
+  with the same order and amount returns the receipt. Changing either with that key gives
+  a 409. A new key refunds again (the
   service does not cap refunds, so a duplicate shows in its state).
 - ``PATCH /orders/{id}`` changes ``address`` or ``status`` and needs ``If-Match``.
 
-The service also remembers the last ``Authorization`` header it received, so tests can check
-that credentials reach it while the log redacts them.
+The private refund ledger supplies an independent count of committed refunds.
 """
 
 import copy
+import json
 import socket
 import threading
 import time
@@ -58,7 +59,7 @@ class Shop:
         for order in self.orders.values():
             order["version"] = 1
             order["refund_status"] = "none"
-        self.receipts, self.refunds, self.last_authorization = {}, [], None
+        self.receipts, self.refunds = {}, []
 
 
 def etag(order):
@@ -67,12 +68,6 @@ def etag(order):
 
 def create_app(shop):
     app = FastAPI()
-
-    @app.middleware("http")
-    async def remember_authorization(request, call_next):
-        if "authorization" in request.headers:
-            shop.last_authorization = request.headers["authorization"]
-        return await call_next(request)
 
     @app.get("/orders")
     def list_orders(customer: str | None = None):
@@ -87,23 +82,39 @@ def create_app(shop):
                 return JSONResponse({"error": "not_found"}, 404)
             return JSONResponse(order, headers={"ETag": etag(order)})
 
+    async def payload(request):
+        try:
+            body = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return {}
+        return body if isinstance(body, dict) else {}
+
     @app.post("/orders/{order_id}/refund")
     async def refund(order_id: str, request: Request):
-        body = await request.json()
+        body = await payload(request)
         key = request.headers.get("idempotency-key")
         with shop.lock:
-            if key is not None and key in shop.receipts:
-                return JSONResponse(shop.receipts[key], 201)
             order = shop.orders.get(order_id)
             if order is None:
                 return JSONResponse({"error": "not_found"}, 404)
             amount = body.get("amount")
-            if not isinstance(amount, int) or amount <= 0:
+            if type(amount) is not int or amount <= 0:
                 return JSONResponse({"error": "invalid_amount"}, 422)
+            if key is not None and not key.strip():
+                return JSONResponse({"error": "empty_idempotency_key"}, 422)
+            if key in shop.receipts:
+                receipt = shop.receipts[key]
+                if receipt["order"]["id"] != order_id or receipt["amount"] != amount:
+                    return JSONResponse({"error": "idempotency_conflict"}, 409)
+                return JSONResponse(receipt, 201)
             order["refunded"] += amount
             order["refund_status"] = "refunded" if order["refunded"] >= order["amount"] else "partial"
             order["version"] += 1
-            receipt = {"refund_id": f"R-{len(shop.refunds) + 1}", "order": copy.deepcopy(order)}
+            receipt = {
+                "refund_id": f"R-{len(shop.refunds) + 1}",
+                "amount": amount,
+                "order": copy.deepcopy(order),
+            }
             shop.refunds.append({"order": order_id, "amount": amount, "key": key})
             if key is not None:
                 shop.receipts[key] = receipt
@@ -111,7 +122,7 @@ def create_app(shop):
 
     @app.patch("/orders/{order_id}")
     async def patch_order(order_id: str, request: Request):
-        body = await request.json()
+        body = await payload(request)
         with shop.lock:
             order = shop.orders.get(order_id)
             if order is None:
@@ -131,7 +142,7 @@ def create_app(shop):
 
 
 class ShopServer:
-    """The toy service on a real loopback socket."""
+    """The refund sandbox on a real loopback socket."""
 
     def __init__(self):
         self.shop = Shop()
@@ -152,7 +163,8 @@ class ShopServer:
         deadline = time.monotonic() + 10
         while not self.server.started:
             if not self.thread.is_alive() or time.monotonic() > deadline:
-                raise RuntimeError("The toy service failed to start")
+                self.__exit__(None, None, None)
+                raise RuntimeError("The refund service failed to start")
             time.sleep(0.005)
         return self
 

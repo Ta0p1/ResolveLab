@@ -11,6 +11,7 @@ import time
 import httpx
 
 from ..httpdesk.schema import action_schema
+from ..privacy import safe_endpoint
 from .base import fail, parse_action
 
 
@@ -40,6 +41,7 @@ class OllamaProvider:
         # Options arrive as strings from the CLI; Ollama also accepts levels such as "low".
         flag = str(think).lower()
         self.think = {"true": True, "1": True, "false": False, "0": False}.get(flag, think)
+        safe_endpoint(base_url)
         self.client = client or httpx.Client(base_url=base_url, timeout=float(timeout), trust_env=False)
         self.schema = action_schema()
         self.metadata = {
@@ -58,14 +60,14 @@ class OllamaProvider:
         self.metadata["digest"] = match["digest"]
         self.metadata["details"] = match.get("details")
 
-    def next(self, messages):
+    def next(self, messages, *, schema=None, parser=parse_action):
         start = time.perf_counter()
         response = self.client.post(
             "/api/chat",
             json={
                 "model": self.model,
                 "messages": messages,
-                "format": self.schema,
+                "format": self.schema if schema is None else schema,
                 "options": self.options,
                 "think": self.think,
                 "keep_alive": self.keep_alive,
@@ -88,4 +90,4 @@ class OllamaProvider:
                 usage,
                 seconds,
             )
-        return parse_action(body["message"]["content"].strip(), usage, seconds)
+        return parser(body["message"]["content"].strip(), usage, seconds)

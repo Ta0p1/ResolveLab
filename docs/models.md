@@ -28,14 +28,22 @@ Options are `--option KEY=VALUE`, repeatable:
   The revision defaults to the one pinned in `benchmarks/casedesk-v2-study.json`.
 - `ollama`: `base_url`, `num_ctx` (8192), `max_output` (192), `temperature` (0), `seed` (42),
   `think` (false), `keep_alive` (10m).
-- `openai`: `base_url` (or `OPENAI_BASE_URL`), `api_key_env` (OPENAI_API_KEY), `max_output`,
+- `openai`: `base_url` (or `OPENAI_BASE_URL`), `api_key_env`, `max_output`,
   `temperature` (0, or `none`), `token_field` (`max_tokens` or `max_completion_tokens`),
   `strict` (true), `extra` (a JSON object merged into every request, e.g. vLLM's
   `{"chat_template_kwargs": {"enable_thinking": false}}`).
 - `anthropic`: `effort` (high; `none` to omit), `max_tokens` (16000). Credentials resolve the
   SDK's way (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or an `ant auth login` profile).
 
-API keys are read from the environment and never written to reports.
+Only the default OpenAI API endpoint automatically uses `OPENAI_API_KEY`. For a custom
+server set `--option api_key_env=MY_PROVIDER_KEY` explicitly. Use a plain base URL without
+credentials or query parameters. Treat `extra` as public configuration. Do not put credentials
+there. Store detailed reports and traces privately.
+
+Use [casedesk check](quickstart.md#check-a-casedesk-report) to enforce quality thresholds.
+`eval` and `run` exit 2 for inference or teacher availability errors. To resume, use the same
+effective episode count, provider settings, pool, source and manifest. The runner verifies
+the prior trace files before scheduling more work.
 
 Reports record no local paths either. A local `adapter=` directory, or an `hf:` model given as
 a directory, is recorded relative to the checkout when it lies inside it, and otherwise by its

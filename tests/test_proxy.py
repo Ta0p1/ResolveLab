@@ -18,7 +18,6 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import yaml
-from proxy_toy import ShopServer
 
 import resolvelab.main
 from resolvelab.providers import base as provider_base
@@ -43,6 +42,7 @@ from resolvelab.proxy import cli as proxy_cli
 from resolvelab.proxy.agent import ModelAgent, action_schema, validate
 from resolvelab.proxy.matcher import Matcher, Selector, parse_selector
 from resolvelab.proxy.scenario import check_upstream
+from resolvelab.refunds import ShopServer
 
 ROOT = Path(__file__).resolve().parents[1]
 REFUND = "/orders/{order_id}/refund"
@@ -398,8 +398,14 @@ def test_credentials_reach_the_service_but_not_the_log(shop, tmp_path):
         client.get("/orders/7", headers={"Authorization": "Bearer secret-token-123"})
         client.finish("escalated", "-")
 
-    run(shop, scenario(shop.url), with_token, log_path=path)
-    assert shop.shop.last_authorization == "Bearer secret-token-123"
+    received = []
+
+    def upstream(request):
+        received.append(request.headers.get("authorization"))
+        return httpx.Response(200, json={})
+
+    run_episode(scenario(shop.url), with_token, log_path=path, transport=httpx.MockTransport(upstream))
+    assert "Bearer secret-token-123" in received
     text = path.read_text(encoding="utf-8")
     assert "secret-token-123" not in text and '"authorization": "[redacted]"' in text
 

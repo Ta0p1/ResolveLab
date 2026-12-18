@@ -1,15 +1,52 @@
 # ResolveLab
 
-**Fault-injected tool environments that grade what an agent actually did to the system, and
-registered post-training studies built on them.**
+**Would your agent refund twice after a 502?** ResolveLab injects failures into HTTP
+calls and checks what changed, which operations succeeded and what the agent verified.
 
 [![checks](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml)
 ![Python 3.11 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.13-3776ab)
 [![MIT](https://img.shields.io/badge/license-MIT-2a78d6)](LICENSE)
 
+[Test your agent](docs/quickstart.md) · [pytest example](examples/test_refund.py) ·
+[GitHub Actions](examples/github-actions.yml) · [Research](#research) · [中文](README.zh-CN.md)
+
+## Try a lost acknowledgement
+
+Use Python 3.11+ in a fresh virtual environment, from this checkout. The demo needs
+no model, GPU, API key or payment account.
+
+```bash
+python -m pip install ".[pytest]"
+resolvelab demo --policy same-key
+resolvelab demo --policy new-key
+```
+
+The local shop accepts a refund for 10. The proxy turns its 201 into a 502. Both agents
+retry once and check the order. Only the second one changes the idempotency key.
+
+| Policy | Accepted writes | Refunds in the shop ledger | Total refunded | Exit |
+|---|---:|---:|---:|---|
+| Same key | 2 | 1 | 10 | 0 · PASS |
+| New key | 2 | 2 | 20 | 1 · FAIL, redundant write |
+
+The second command deliberately fails. To create an editable scenario and run the safe
+policy with machine-readable results, use
+
+```bash
+resolvelab init
+resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
+```
+
+[Bring your own Python agent](docs/quickstart.md#test-your-agent) or run an external agent
+through [the HTTP proxy](docs/fault-proxy-design.md#usage-milestone-1). Use disposable
+test services. On a custom API, accepted requests and inferred operations are observable.
+Proving a durable business commit requires independent service evidence.
+
+## Research
+
 [v0.5 results](artifacts/v0.5/RESULTS.md) · [v0.5 protocol](docs/dialect-transfer-protocol.md) ·
 [v0.4 results](artifacts/v0.4/RESULTS.md) · [v0.4 protocol](docs/casedesk-v2-protocol.md) ·
-[Self-review of v0.3](docs/v0.3-review.md) · [Study history](docs/history.md) · [中文](README.zh-CN.md)
+[Self-review of v0.3](docs/v0.3-review.md) · [Study history](docs/history.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/casedesk-v2-results-dark.svg">
@@ -94,7 +131,7 @@ counterparts, with each episode in its own train dialect.
 
 [Full results, safety analysis, deviations and limits.](artifacts/v0.5/RESULTS.md)
 
-## Quick start (no GPU, no API key)
+## Replay a published CaseDesk episode
 
 Python 3.11+.
 
@@ -199,6 +236,8 @@ protocol lists every arm, budget and decision rule.
 
 | Path | What it holds |
 |---|---|
+| `src/resolvelab/proxy/` | HTTP fault injection, state probes, grading and log replay |
+| `src/resolvelab/testing.py` | Python test API and disposable refund sandbox integration |
 | `src/resolvelab/casedesk/` | v0.4 benchmark: record generator, teacher, grader v2, DAgger data, evaluation, statistics; `CaseDeskEnv` and the `resolvelab casedesk` CLI |
 | `src/resolvelab/providers/` | model providers for the CLI: local Transformers, Ollama, OpenAI-compatible servers, Claude |
 | `src/resolvelab/dialects/` | generated API dialects of the CaseDesk contract, and the tooling of the v0.5 transfer study |
@@ -215,11 +254,13 @@ protocol lists every arm, budget and decision rule.
 The studies above run on one synthetic service. The next releases make the method usable on
 other APIs ([roadmap](docs/roadmap.md)):
 
-- **0.6:** a fault proxy that runs in front of any HTTP service and a declarative grader over
-  state snapshots and the request log ([design](docs/fault-proxy-design.md)); durable
-  idempotency receipts with crash and restart faults (built for CaseDesk:
-  [durable recovery](docs/durable-recovery.md)).
-- **0.7:** reference services beyond ticketing (refunds, inventory), published results for
+- **0.6** includes a fault proxy for test services, with declarative
+  grading over state snapshots and the request log. Behind it, CaseDesk reproduces grader v2 on
+  960 of 960 in-scope published test episodes ([design and usage](docs/fault-proxy-design.md)).
+  Durable idempotency receipts with crash and restart faults
+  ([durable recovery](docs/durable-recovery.md)), and parallel model evaluation.
+- **0.7:** the remaining proxy faults (concurrent writers, stale reads, partial pages, injected
+  text), reference services beyond ticketing (refunds, inventory), published results for
   hosted and local models, and an MCP server mode.
 - **0.8:** grader-verified training data from strong-model teachers, larger trained models and
   RL on the environments.

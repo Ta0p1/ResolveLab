@@ -1,5 +1,11 @@
 # Documentation
 
+## Test an agent
+
+- [Refund walkthrough, Python and CI](quickstart.md)
+- [Install and publish a verified build](release.md)
+- [Private data and deployment limits](../SECURITY.md)
+
 ## Current study (v0.5, API dialects)
 
 - [Protocol](dialect-transfer-protocol.md): registered questions, arms, decision rules, run log and
@@ -26,8 +32,8 @@
 
 ## Design
 
-- [Fault proxy and declarative grading](fault-proxy-design.md): the 0.6 plan for injecting faults in
-  front of any HTTP service and grading from state snapshots and the request log (not implemented).
+- [Fault proxy and declarative grading](fault-proxy-design.md): implemented faults, grading rules,
+  parity boundaries and planned extensions.
 - [Roadmap](roadmap.md): released versions and the direction from 0.6.
 
 ## Earlier studies and project notes

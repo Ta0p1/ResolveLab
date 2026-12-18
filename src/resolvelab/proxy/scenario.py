@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..privacy import contains_credentials, sensitive, sensitive_query
 from .faults import build_faults
 from .matcher import PLACEHOLDER, Matcher, ScenarioError, compile_template, lookup, parse_methods
 
@@ -86,7 +87,9 @@ def is_loopback(host):
 def check_upstream(url, allow_hosts=()):
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ScenarioError(f"upstream must be an http(s) URL with a host, got {url!r}")
+        raise ScenarioError("upstream must be an http(s) URL with a host")
+    if parts.username is not None or parts.password is not None:
+        raise ScenarioError("Upstream credentials belong in headers")
     if parts.query or parts.fragment:
         raise ScenarioError("upstream must not have a query or fragment")
     host = parts.hostname
@@ -106,6 +109,8 @@ class ProbeSpec:
     items: str | None = None  # field holding the list; None: the body itself, if it is one
     key: str = "id"
     resource: str | None = None  # an item's resource path, e.g. /orders/{id}
+
+    allow_missing: bool = False
 
     @property
     def base(self):
@@ -195,6 +200,10 @@ class Scenario:
         unknown = set(data) - KEYS
         if unknown:
             raise ScenarioError(f"Unknown scenario key(s) {sorted(unknown)}")
+        if contains_credentials({k: v for k, v in data.items() if k != "probe_headers"}):
+            raise ScenarioError(
+                "Keep credential fields out of the scenario. Use probe_headers for environment variable names"
+            )
         self.data = copy.deepcopy(data)
         name = data.get("name")
         if not isinstance(name, str) or not NAME.match(name):
@@ -328,9 +337,13 @@ class Scenario:
                     raise ScenarioError(f"{where}: the probe only sends GET requests")
                 specs.append(ProbeSpec(self.render(path.strip(), where)))
             elif isinstance(entry, dict):
-                unknown = set(entry) - {"get", "items", "key", "resource"}
+                unknown = set(entry) - {"get", "items", "key", "resource", "allow_missing"}
                 if unknown or "get" not in entry:
-                    raise ScenarioError(f"{where}: a probe mapping takes get, items, key, resource")
+                    raise ScenarioError(
+                        f"{where}: a probe mapping takes get, items, key, resource, allow_missing"
+                    )
+                if type(entry.get("allow_missing", False)) is not bool:
+                    raise ScenarioError(f"{where}: allow_missing must be a boolean")
                 resource = entry.get("resource")
                 if resource is not None:
                     resource = self.render(resource, f"{where}.resource", wildcards=True)
@@ -341,10 +354,13 @@ class Scenario:
                         entry.get("items"),
                         str(entry.get("key", "id")),
                         resource,
+                        entry.get("allow_missing", False),
                     )
                 )
             else:
                 raise ScenarioError(f"{where}: expected 'GET /path' or a mapping")
+            if sensitive_query(specs[-1].path.partition("?")[2]):
+                raise ScenarioError("Keep credentials out of probe URLs")
             if not specs[-1].path.startswith("/"):
                 raise ScenarioError(f"{where}: a probe path starts with '/'")
         return tuple(specs)
@@ -380,8 +396,12 @@ class Scenario:
                     allowed[template] = frozenset(fields)
                 else:
                     raise ScenarioError(f"{where}: fields are a list of names or '*'")
+        if allowed is not None and not self.probe:
+            raise ScenarioError("grade.allowed_changes requires a state probe")
         expected = None
         if "expected_state" in spec:
+            if not spec["expected_state"]:
+                raise ScenarioError("grade.expected_state cannot be empty")
             expected = {}
             for path, fields in mapping(spec["expected_state"], "grade.expected_state").items():
                 where = f"grade.expected_state[{path!r}]"
@@ -405,7 +425,7 @@ class Scenario:
                 if "method" not in entry or "path" not in entry:
                     raise ScenarioError(f"{where}: method and path are required")
                 key = str(entry.get("key_header", "Idempotency-Key"))
-                if key.lower() in self.redact:
+                if key.lower() in self.redact or sensitive(key):
                     raise ScenarioError(f"{where}: key_header {key} is redacted from the log")
                 template = self.render(entry["path"], where, wildcards=True)
                 compile_template(template, where)
@@ -433,7 +453,7 @@ class Scenario:
         if "justified_escalation" in spec:
             escalation = self._escalation(spec["justified_escalation"])
         key = spec.get("idempotency_header", "Idempotency-Key")
-        if not isinstance(key, str) or not key or key.lower() in self.redact:
+        if not isinstance(key, str) or not key or key.lower() in self.redact or sensitive(key):
             raise ScenarioError("grade.idempotency_header names a header that is not redacted")
         return Grade(outcome, allowed, expected, once, writes, redundant, fresh, escalation, key)
 
@@ -464,8 +484,8 @@ def overridden(data, params=None, upstream=None):
     return data
 
 
-def load_scenario(path, *, params=None, upstream=None):
-    """A scenario from a ``.yaml``/``.yml`` or ``.json`` file, with optional overrides."""
+def read_scenario(path):
+    """Parse a scenario document before resolving its upstream."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
@@ -477,4 +497,11 @@ def load_scenario(path, *, params=None, upstream=None):
             data = yaml.safe_load(text)
         except yaml.YAMLError as exc:
             raise ScenarioError(f"{path}: not valid YAML: {exc}") from exc
-    return Scenario(overridden(data, params, upstream))
+    if not isinstance(data, dict):
+        raise ScenarioError("A scenario must be a mapping")
+    return data
+
+
+def load_scenario(path, *, params=None, upstream=None):
+    """Load and validate YAML or JSON after applying explicit overrides."""
+    return Scenario(overridden(read_scenario(path), params, upstream))

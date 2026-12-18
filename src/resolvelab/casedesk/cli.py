@@ -17,6 +17,7 @@ from pathlib import Path
 
 from ..packaged import benchmark_file
 from ..providers import make_provider, parse_spec
+from . import check
 from .manifest import load_manifest
 from .parallel import check_workers, evaluate
 from .runner import run_episode
@@ -30,7 +31,7 @@ def parse_options(pairs):
     for pair in pairs:
         key, sep, value = pair.partition("=")
         if not sep or not key:
-            raise SystemExit(f"--option expects KEY=VALUE, got {pair!r}")
+            raise SystemExit("--option expects KEY=VALUE")
         options[key] = value
     return options
 
@@ -54,7 +55,7 @@ def show(trace, out=None):
         )
     for decision in trace["decisions"]:
         if "error" in decision:
-            print(f"  [no action: {decision['error'][:120]}]", file=out)
+            print(f"  [no action: {trace['error']}]", file=out)
     verdict = trace["verdict"]
     outcome = "PASS" if verdict["passed"] else f"FAIL ({verdict['failure_category']})"
     tokens = sum(d.get("usage", {}).get("output_tokens", 0) for d in trace["decisions"])
@@ -69,6 +70,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="resolvelab casedesk", description=__doc__.split("\n")[0])
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     sub = parser.add_subparsers(dest="command", required=True)
+    check.add_parser(sub)
     listing = sub.add_parser("episodes", help="List registered episodes in a pool")
     listing.add_argument("--pool", choices=POOLS, default="test")
     one = sub.add_parser("run", help="Run one registered episode and print its trace")
@@ -92,6 +94,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     manifest = load_manifest(args.manifest)
 
+    if args.command == "check":
+        return check.command(args, manifest, parser)
     if args.command == "episodes":
         for spec in manifest["episodes"][args.pool]:
             print(
@@ -102,6 +106,8 @@ def main(argv=None):
 
     options = parse_options(args.option)
     if args.command == "eval":
+        if args.limit is not None and not 1 <= args.limit <= len(manifest["episodes"][args.pool]):
+            parser.error("--limit must be positive and fit the selected pool")
         try:  # before make_provider, which loads an hf: model
             check_workers(parse_spec(args.model)[0], args.workers)
         except ValueError as exc:
@@ -118,6 +124,8 @@ def main(argv=None):
         else:
             print(f"{args.episode} with {args.model}\n  task: {trace['task']}")
             show(trace)
+        if trace["error"] in check.UNAVAILABLE:
+            return 2
         return 0 if trace["verdict"]["passed"] else 1
 
     if args.pool == "test":
@@ -159,4 +167,7 @@ def main(argv=None):
             indent=1,
         )
     )
+    if any(row["error"] in check.UNAVAILABLE for row in report["rows"]):
+        print("Evaluation contains inference or teacher errors", file=sys.stderr)
+        return 2
     return 0
