@@ -45,6 +45,10 @@ def dispatch():
         from .durable.cli import main as durable
 
         sys.exit(durable(argv[1:]))
+    if argv[:1] == ["commerce"]:
+        from .transactions.cli import main as commerce
+
+        sys.exit(commerce(argv[1:]))
     if argv[:1] == ["proxy"]:
         from .proxy.cli import main as proxy
 
@@ -58,6 +62,7 @@ def dispatch():
         print("GPT pilot (offline preview): resolvelab pilot")
         print("CaseDesk benchmark commands: resolvelab casedesk --help")
         print("Durable recovery (crashes, restarts, races): resolvelab durable --help")
+        print("PostgreSQL commerce checks: resolvelab commerce --help")
         print("Fault proxy for any HTTP service: resolvelab proxy --help\n")
     from .cli import main as legacy
 

@@ -1,7 +1,7 @@
 # Use ResolveLab as a CI check
 
-The 0.7 candidate adds two commands. Until it ships, install the checkout with
-`python -m pip install -e .`. For an installed wheel, run the following outside
+Install ResolveLab 0.7 or later with `python -m pip install -U resolvelab`.
+Run the following commands outside
 the checkout with [my_agent.py](../examples/my_agent.py) in the current directory.
 
 ```bash

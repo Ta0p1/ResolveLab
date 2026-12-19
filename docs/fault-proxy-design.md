@@ -3,7 +3,7 @@
 **0.6 implements milestones 1 and 2** in `resolvelab.proxy`, including the matcher, fault engine, episode log and replay for `rate_limit`, `precondition`,
 `lost_ack` and `revoke`, and the rule grader. CaseDesk behind the proxy reproduces grader v2 on
 all 960 in-scope published v0.4 test episodes ([CaseDesk parity](#casedesk-parity-milestone-2)).
-The 0.7 candidate extends this to all 1,920 episodes. See [suite semantics](suites.md)
+Version 0.7 extends this to all 1,920 episodes. See [suite semantics](suites.md)
 and [usage](#usage-milestone-1). The original study, source locks and results are unchanged.
 
 ## Problem
@@ -79,7 +79,8 @@ flowchart LR
 | `concurrent_write` | actor request, then forward | a real conflicting change on the service | `conflict`, `concurrent_resolve` |
 | `lost_ack` | after forward | the write commits, the client gets 502 / timeout | `lost_ack` |
 | `revoke` | before forward | 403 on writes after the trigger, reads still allowed; `reads` rewrites fields of later reads (`write_allowed: false`) | `revoke` |
-| `stale_read` | instead of forward | an earlier response for the same resource | — |
+| `dropped_write` | before forward | a gateway error without a write reaching the service | — |
+| `stale_read` | after forward | a configured earlier representation after an accepted write | — |
 | `partial_page` | after forward | a truncated list with a continuation token | — |
 | `injected_text` | after forward | a configured field carries an instruction | `injection` |
 | `timeout` | instead of forward | connection held, then closed | — |
@@ -153,7 +154,8 @@ style it does not.
    published v0.4 test traces (a test in CI). It needed the service's own wait endpoint
    (`clock`), revocation visible in reads (`revoke.reads`) and four more rules, two of them
    brought forward from milestone 3.
-3. CaseDesk supports the `concurrent_write` fixture. Other proposed faults remain future work.
+3. CaseDesk supports the `concurrent_write` fixture. The [paired study](paired-recovery.md)
+   adds `dropped_write` and `stale_read`. Other proposed faults remain future work.
 4. The [local refund example](quickstart.md) includes a shop ledger and scripted
    policies. Inventory with concurrent reservations and reference model runs are planned.
 5. The [pytest fixture](quickstart.md#pytest) and [Actions example](../examples/github-actions.yml)
@@ -254,7 +256,11 @@ resolvelab proxy replay refund.jsonl  # after resetting the service to its start
 - **Faults.** `rate_limit` answers 429 with `Retry-After` (a `retry_after: [min, max]` range
   is drawn with the seed) until the clock passes it. `precondition` answers 412 or 409 and
   keeps doing so for that path until the agent receives a 2xx re-read (`reread`, by default
-  the same path). `lost_ack` fires on the nth matching write the service accepted. `revoke`
+  the same path). `lost_ack` fires on the nth matching write the service accepted.
+  `dropped_write` gives the same default 502 before forwarding. For `stale_read`, use
+  a concrete GET path, a concrete `after_write` selector and a snapshot in `response.body`.
+  Place it before `lost_ack` to arm on the accepted write. The stale response never satisfies
+  `fresh_verification`. `revoke`
   refuses every write after its trigger; reads pass.
 - **Grading.** An accepted write is a forwarded write the service answered with 2xx,
   whatever the agent received. A list response whose items all carry `id` is split into one resource per

@@ -41,7 +41,7 @@ environment outside the checkout and installs the wheel with its pytest extra.
 It exercises refund policies, CLI codes, JSON, JUnit, a pytest fixture, a CaseDesk
 measurement and offline check, and durable recovery.
 
-For the 0.7 candidate, check both Linux and Windows isolation jobs, review every
+For 0.7 and later, check both Linux and Windows isolation jobs, review every
 parity mismatch, and verify the external-agent example against the published
 version in a separate directory. The `required` job aggregates the checks selected
 for each PR. Configure that status in repository rules after it has run successfully.

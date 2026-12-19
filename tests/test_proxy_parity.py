@@ -24,7 +24,7 @@ from check_proxy_parity import check, main, stratified  # noqa: E402
 SPECS = load_manifest(ROOT / "benchmarks" / "casedesk-v2.json")["episodes"]["test"]
 
 
-@pytest.mark.parametrize("args", [["--arm", "missing"], ["--every", "0"]])
+@pytest.mark.parametrize("args", [["--arm", "missing"], ["--every", "0"], ["--workers", "0"]])
 def test_parity_cli_rejects_invalid_selection(monkeypatch, args):
     monkeypatch.setattr(sys, "argv", ["check_proxy_parity.py", *args])
     with pytest.raises(SystemExit) as exc:
@@ -60,6 +60,11 @@ def test_published_sample_agrees():
     assert len({row["published"]["category"] for row in rows}) == 7
     assert len({(row["composition"], row["published"]["passed"]) for row in rows}) == 20
     assert all(row["agree"] for row in rows), [row for row in rows if not row["agree"]]
+
+
+def test_concurrent_parity_preserves_evidence_and_order():
+    keys = set(sorted(stratified())[:3])
+    assert check(keys=keys, workers=2) == check(keys=keys)
 
 
 def test_scope_includes_actor_faults():

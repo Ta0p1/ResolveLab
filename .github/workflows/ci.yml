@@ -65,16 +65,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -c constraints.txt -e ".[dev]"
+      - run: python -m pip install -c constraints.txt -e ".[dev]" pytest-xdist
       - run: ruff check .
       - run: ruff format --check .
-      - run: pytest -q
+      - run: python -m pytest -q -n 4 --dist loadfile
       - run: resolvelab eval --seeds 42 73 101 --require-policy reference --output artifacts/ci-evaluation.json
       - if: matrix.python == '3.13'
         run: |
           python scripts/check_isolation.py
           python scripts/check_pairs.py
-          python scripts/check_proxy_parity.py --sample --output runs/parity.json
+          python benchmarks/commerce/study.py prepare runs/commerce
+          python benchmarks/commerce/study.py controls runs/commerce
+          python benchmarks/commerce/races.py prepare runs/ownership
+          python scripts/check_proxy_parity.py --sample --workers 4 --output runs/parity.json
       - run: python examples/casedesk_quickstart.py
       - run: resolvelab casedesk run --episode test-test_conflict_rate-07 --model teacher
       - run: python examples/casedesk_env_loop.py
@@ -140,20 +143,59 @@ jobs:
       - run: pip install -c constraints.txt -r requirements-training.txt -e ".[dev]"
       - run: pytest tests/test_training_loss.py tests/test_http_grammar.py tests/test_dialect_grammar.py -q
 
+  postgres:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-ci
+          POSTGRES_DB: commerce
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d commerce"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -c constraints.txt -e ".[dev,postgres]"
+      - name: Check PostgreSQL worker recovery and sandbox parity
+        env:
+          RESOLVELAB_TEST_POSTGRES_DSN: postgresql://postgres:isolated-ci@127.0.0.1:${{ job.services.db.ports[5432] }}/commerce
+        run: |
+          export RESOLVELAB_POSTGRES_DSN="$RESOLVELAB_TEST_POSTGRES_DSN"
+          python -m pytest -q tests/test_postgres_commerce.py tests/test_transaction_policy.py
+          resolvelab commerce check --workers 4 --output runs/commerce-check.json
+          python benchmarks/commerce/compositions.py generate runs/composed.json --seed 2026
+          python benchmarks/commerce/study.py prepare runs/composed --private runs/composed.json
+          python benchmarks/commerce/compositions.py check runs/composed --postgres
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: postgres-recovery
+          path: runs/commerce-check.json
+
   required:
     if: always()
-    needs: [quick, regression, windows-wheel, training-contract]
+    needs: [quick, regression, windows-wheel, training-contract, postgres]
     runs-on: ubuntu-latest
     steps:
       - name: Require all selected jobs
         env:
           QUICK: ${{ needs.quick.result }}
           FULL: ${{ needs.quick.outputs.full }}
-          RESULTS: ${{ needs.regression.result }} ${{ needs.windows-wheel.result }} ${{ needs.training-contract.result }}
+          RESULTS: ${{ needs.regression.result }} ${{ needs.windows-wheel.result }} ${{ needs.training-contract.result }} ${{ needs.postgres.result }}
         run: |
           test "$QUICK" = success
           case "$FULL" in
-            true) test "$RESULTS" = "success success success" ;;
-            false) test "$RESULTS" = "skipped skipped skipped" ;;
+            true) test "$RESULTS" = "success success success success" ;;
+            false) test "$RESULTS" = "skipped skipped skipped skipped" ;;
             *) exit 1 ;;
           esac

@@ -92,7 +92,7 @@ def command_run(args):
     if provider_name in ("teacher", "hf"):
         raise SystemExit(
             f"{provider_name} is CaseDesk-specific (a scripted runbook or its constrained decoder); "
-            "use an ollama:, openai: or anthropic: model, or serve the proxy to your own agent"
+            "use an ollama:, openai:, deepseek: or anthropic: model, or serve the proxy to your own agent"
         )
     scenario = scenario_of(args)
     provider, arm = make_provider(args.model, pairs(args.option, "--option"))

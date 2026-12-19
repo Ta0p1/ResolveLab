@@ -89,13 +89,23 @@ registration, lock and audit rules above.
 - A separately installed Python agent, an inventory example and release checks.
 - [Hosted model pilot and paired task controls](model-pilot.md). Publish measurements only
   after validating the interface, locking configurations and reviewing traces.
+- [Commerce recovery](commerce.md) and [PostgreSQL checks](postgres-commerce.md)
+  cover uncertain outcomes, worker loss and concurrent retries.
+
+### 0.8 — Recovery across agent handoffs and service boundaries
+
+- Separate the executor journal and payment service into independent processes and
+  transactions. Test what happens when the first writer settles after takeover.
+- Compare continuation in context, text handoffs, structured handoffs and fresh
+  reconciliation under matched histories. Grade both omissions and duplicate effects.
+- Exercise compensation after partial execution, preserving unrelated operations.
 
 ### Further integration work
 
 - Evaluate multiple hosted and open-weight models. Recruit external maintainers for usability trials.
 - Explore stale reads, partial pages, injected text, concurrent reservations, MCP and native tools.
 
-### 0.8 — Training on verified data at larger scale
+### Future training on verified data at larger scale
 
 - Teacher labels from a strong model, kept only when the grader verifies the continuation, to
   replace the hand-written runbook where none exists.

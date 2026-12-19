@@ -149,8 +149,8 @@ sibling records and account for pagination.
 
 Copy the [GitHub Actions example](../examples/github-actions.yml) to
 `.github/workflows/refund.yml` in your project. The example pins the published version and expects `my_agent.py`
-and `scenarios/refund.yaml` created with that version. A comment shows how to switch
-to the 0.7 suite. The published single-case command is
+and `scenarios/refund.yaml` created with that version. Version 0.7 also supports isolated
+suites. For a single case, use
 
 ```bash
 python -m resolvelab test scenarios/refund.yaml --agent my_agent:agent --output runs/check.json --junit runs/check.xml
@@ -194,8 +194,7 @@ unchanged trace files. Changing only worker count is supported. See [provider op
 
 Use [strict validation and isolated suites](suites.md) to run a directory or manifest,
 require fault exposure and replay one failing case by name. See the
-[budgeted pilot](model-pilot.md) for an opt-in GPT run. Install the candidate from this
-checkout until it reaches PyPI.
+[budgeted pilot](model-pilot.md) for an opt-in GPT run. Upgrade with `python -m pip install -U resolvelab`.
 
 ## Evidence and compatibility
 

@@ -18,6 +18,8 @@ import json
 import sys
 import zipfile
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 from resolvelab.casedesk.manifest import load_manifest
@@ -80,24 +82,31 @@ def published_episodes(every=1, arms=None, keys=None):
                 yield arm, spec, actions, trace["verdict"]
 
 
-def check(every=1, arms=None, progress=False, keys=None):
+def _replay(episode):
+    arm, spec, actions, published = episode
+    verdict = replay_actions(spec, actions).verdict()
+    return {
+        "arm": arm,
+        "spec_id": spec["id"],
+        "composition": spec["composition"],
+        "published": {"passed": published["passed"], "category": published["failure_category"]},
+        "proxy": {"passed": verdict["passed"], "category": verdict["failure_category"]},
+        "agree": verdict["passed"] == published["passed"]
+        and verdict["failure_category"] == published["failure_category"],
+        "failed_checks": [c["rule"] for c in verdict["checks"] if c["passed"] is False],
+    }
+
+
+def check(every=1, arms=None, progress=False, keys=None, workers=1):
+    """Read the published bundle once and preserve its order across isolated workers."""
     rows = []
-    for arm, spec, actions, published in published_episodes(every, arms, keys):
-        verdict = replay_actions(spec, actions).verdict()
-        rows.append(
-            {
-                "arm": arm,
-                "spec_id": spec["id"],
-                "composition": spec["composition"],
-                "published": {"passed": published["passed"], "category": published["failure_category"]},
-                "proxy": {"passed": verdict["passed"], "category": verdict["failure_category"]},
-                "agree": verdict["passed"] == published["passed"]
-                and verdict["failure_category"] == published["failure_category"],
-                "failed_checks": [c["rule"] for c in verdict["checks"] if c["passed"] is False],
-            }
-        )
-        if progress and len(rows) % 50 == 0:
-            print(f"  {len(rows)} episodes replayed", file=sys.stderr, flush=True)
+    entries = published_episodes(every, arms, keys)
+    with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
+        execute = pool.map if pool else map
+        for row in execute(_replay, entries):
+            rows.append(row)
+            if progress and len(rows) % 50 == 0:
+                print(f"  {len(rows)} episodes replayed", file=sys.stderr, flush=True)
     return rows
 
 
@@ -117,6 +126,7 @@ def main():
     )
     sample.add_argument("--every", type=int, default=1, help="replay every Nth in-scope episode")
     parser.add_argument("--arm", action="append", help="only these arms (report names)")
+    parser.add_argument("--workers", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--output", type=Path, help="write every row and the tables as JSON")
     args = parser.parse_args()
     available = {p.stem for p in (BUNDLE / "test").glob("*.json")}
@@ -146,7 +156,7 @@ def main():
             if args.sample
             else set([(a, i) for a in sorted(selected) for i in ids][:: args.every])
         )
-        rows = check(1, selected, progress=True, keys=keys)
+        rows = check(1, selected, progress=True, keys=keys, workers=args.workers)
     except (KeyError, ValueError, OSError, zipfile.BadZipFile) as exc:
         parser.error(str(exc))
     if len(rows) != len(keys) or {(r["arm"], r["spec_id"]) for r in rows} != keys:

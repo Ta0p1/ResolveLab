@@ -18,6 +18,7 @@ def verify(wheel, work):
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
+    env.pop("RESOLVELAB_POSTGRES_DSN", None)
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     venv.create(work / "env", with_pip=True)
     bin_dir = work / "env" / ("Scripts" if os.name == "nt" else "bin")
@@ -41,6 +42,8 @@ def verify(wheel, work):
     )
     run(cli, "casedesk", "run", "--episode", "test-test_conflict_rate-07", "--model", "teacher")
     run(cli, "durable", "run", "--episode", "durable-crash_before_after-00")
+    run(cli, "commerce", "--help")
+    run(cli, "commerce", "check", code=2)
     run(cli, "init")
     run(cli, "init", code=2)
     for policy, amount, code in (("same-key", 10, 0), ("new-key", 20, 1), ("unverified", 10, 1)):

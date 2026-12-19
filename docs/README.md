@@ -1,6 +1,6 @@
 # Documentation
 
-See [strict suites](suites.md) and [model evaluation](model-pilot.md) for the 0.7 candidate.
+See [strict suites](suites.md) and [model evaluation](model-pilot.md) for 0.7.
 
 ## Start with the PyPI package
 
@@ -38,6 +38,7 @@ resolvelab demo --policy same-key
 
 ## The environments
 
+- [Commerce recovery](commerce.md) · [Hosted evaluation](commerce-results.md) · [PostgreSQL crash and concurrency checks](postgres-commerce.md)
 - [CaseDesk as an environment](environment.md): `reset` / `step` / `state`, reward, pools, fidelity tests.
 - [API dialects](dialects.md): generated tool contracts over the same service, faults and grader, for
   transfer experiments.

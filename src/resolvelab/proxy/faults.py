@@ -33,7 +33,7 @@ from .matcher import (
     parse_selector,
 )
 
-LATER = ("stale_read", "partial_page", "injected_text", "timeout")
+LATER = ("partial_page", "injected_text", "timeout")
 
 
 @dataclass
@@ -189,6 +189,61 @@ class Precondition(Fault):
                     del self.pending[write]
 
 
+class DroppedWrite(Fault):
+    """A gateway failure before the service receives a write."""
+
+    kind = "dropped_write"
+    statuses = range(500, 600)
+    default_status = 502
+    default_body = {"error": "bad_gateway"}
+    methods = allowed = WRITE
+
+    def before(self, request, env):
+        if self.selector.see(request)[1]:
+            return self.respond({"reason": "not_forwarded"})
+        return None
+
+
+class StaleRead(Fault):
+    """Serve an authored earlier representation after a successful matching write.
+
+    Place this before lost_ack so it sees the real 2xx. Only authored data may be
+    exposed. Privileged probe results are never copied into an agent response.
+    """
+
+    kind = "stale_read"
+    methods = allowed = frozenset({"GET"})
+    statuses = (200,)
+    default_status = 200
+    keys = Fault.keys | {"after_write"}
+
+    def __init__(self, index, spec, render, seed):
+        super().__init__(index, spec, render, seed)
+        trigger = spec.get("after_write")
+        if (
+            not isinstance(self.body, dict)
+            or not self.selector.matcher.template
+            or not (isinstance(trigger, dict) and trigger.get("path"))
+        ):
+            raise ScenarioError(f"{self.where}: needs a GET path, after_write path and response body")
+        self.trigger = parse_selector(
+            trigger, f"{self.where}.after_write", render, methods=WRITE, allowed=WRITE
+        )
+        if "{" in self.selector.matcher.template or "{" in self.trigger.matcher.template:
+            raise ScenarioError(f"{self.where}: use concrete read and write paths for a fixed snapshot")
+        self.commit = None
+
+    def after(self, request, response, env):
+        if not 200 <= response.status < 300:
+            return None
+        if self.commit is None:
+            if self.trigger.see(request)[1]:
+                self.commit = env.seq
+        elif self.selector.see(request)[1]:
+            return self.respond({"reason": "old_snapshot", "write_seq": self.commit})
+        return None
+
+
 class LostAck(Fault):
     """The write is forwarded and commits; the agent receives 502 instead of the answer.
 
@@ -301,7 +356,10 @@ class ConcurrentWrite(Fault):
                 )
 
 
-KINDS = {cls.kind: cls for cls in (RateLimit, Precondition, LostAck, Revoke, ConcurrentWrite)}
+KINDS = {
+    cls.kind: cls
+    for cls in (RateLimit, Precondition, LostAck, DroppedWrite, StaleRead, Revoke, ConcurrentWrite)
+}
 
 
 def build_faults(specs, render, seed):

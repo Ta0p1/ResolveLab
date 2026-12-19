@@ -108,6 +108,7 @@ def validate_evidence(records, scenario):
             raise ValueError(f"Missing {phase} probe")
         validate_probe(scenario.probe, snapshot.get("responses"), phase)
     actor = scenario.actor_spec
+    accepted = {}
     applied = False
     seq, pending, finished = 0, False, False
     status, forwarded = None, False
@@ -169,6 +170,8 @@ def validate_evidence(records, scenario):
             raise ValueError(f"Invalid HTTP status at request {seq}")
         if kind == "upstream" and status is None:
             status, forwarded = r["status"], True
+            if ok(r) and request["method"] in WRITE:
+                accepted[seq] = request
         elif kind == "fault" and r.get("stage") in ("before", "instead", "after"):
             index = r.get("fault")
             if (
@@ -179,6 +182,24 @@ def validate_evidence(records, scenario):
             ):
                 raise ValueError(f"Unknown fault at request {seq}")
             spec = scenario.fault_specs[index]
+            if r["kind"] in {"dropped_write", "stale_read"}:
+                stale = r["kind"] == "stale_read"
+                fault = scenario.faults(0)[index]
+                if (
+                    r["stage"] != ("after" if stale else "before")
+                    or r["status"] != fault.status
+                    or fault.selector.matcher.match(logged_request(request)) is None
+                    or (stale and (status is None or not 200 <= status < 300))
+                ):
+                    raise ValueError("Invalid gateway or stale read evidence")
+                if stale:
+                    source = r.get("detail", {}).get("write_seq")
+                    if (
+                        type(source) is not int
+                        or source not in accepted
+                        or fault.trigger.matcher.match(logged_request(accepted[source])) is None
+                    ):
+                        raise ValueError("Stale read has no matching accepted write")
             if r["kind"] == "lost_ack" and (
                 r["stage"] != "after"
                 or status is None
@@ -393,12 +414,14 @@ def grade(source, scenario=None):
             last = max((r["seq"] for r in writes), default=0)
             if actor and actor["path"] == rules.fresh_verification:
                 last = max(last, actor["seq"])
+            stale = {r["seq"] for r in records if r["type"] == "fault" and r["kind"] == "stale_read"}
             reads = [
                 r["seq"]
                 for r in requests
                 if r["method"] == "GET"
                 and r["path"] == rules.fresh_verification
                 and r["seq"] > last
+                and r["seq"] not in stale
                 and ok(received.get(r["seq"]))
             ]
             fresh = bool(reads)
