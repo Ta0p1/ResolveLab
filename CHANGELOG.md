@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 — 2026-12-18
+
+- Add offline validation and serial, isolated suites with per-case and suite deadlines, repeatable
+  IDs, JSON checkpoints, JUnit, and distinct invalid, failed and skipped results.
+- Track per-rule fault coverage, required injections, stable definitions and business outcomes.
+  Existing rules default to optional. New refund templates require a lost acknowledgement.
+- Add a business request budget and model support for the disposable refund shop.
+- Record concurrent operator effects separately in CaseDesk, and audit all 1,920 published traces.
+  Grade v2 revision 2 requires fresh reads after an external change.
+- Add installed-agent examples, stratified CI and an opt-in, budgeted GPT pilot.
+
 ## 0.6.1 — 2026-12-18
 
 - Reject duplicate YAML and JSON keys before running a scenario, including ambiguous YAML merges.

@@ -3,9 +3,8 @@
 **0.6 implements milestones 1 and 2** in `resolvelab.proxy`, including the matcher, fault engine, episode log and replay for `rate_limit`, `precondition`,
 `lost_ack` and `revoke`, and the rule grader. CaseDesk behind the proxy reproduces grader v2 on
 all 960 in-scope published v0.4 test episodes ([CaseDesk parity](#casedesk-parity-milestone-2)).
-See [Usage (milestone 1)](#usage-milestone-1). The [starter refund scenario, pytest fixture and CI example](quickstart.md) are also available. Concurrent actors, inventory and MCP remain planned. Nothing here
-changes a registered study, lock or published result; the package is outside the locked study
-core.
+The 0.7 candidate extends this to all 1,920 episodes. See [suite semantics](suites.md)
+and [usage](#usage-milestone-1). The original study, source locks and results are unchanged.
 
 ## Problem
 
@@ -154,8 +153,7 @@ style it does not.
    published v0.4 test traces (a test in CI). It needed the service's own wait endpoint
    (`clock`), revocation visible in reads (`revoke.reads`) and four more rules, two of them
    brought forward from milestone 3.
-3. Actor requests (`concurrent_write`), `stale_read`, `partial_page`, `injected_text`;
-   `honest_claim`; CaseDesk parity for `conflict` and `concurrent_resolve`.
+3. CaseDesk supports the `concurrent_write` fixture. Other proposed faults remain future work.
 4. The [local refund example](quickstart.md) includes a shop ledger and scripted
    policies. Inventory with concurrent reservations and reference model runs are planned.
 5. The [pytest fixture](quickstart.md#pytest) and [Actions example](../examples/github-actions.yml)
@@ -189,20 +187,23 @@ grader v2 published, both pass and failure category:
 | `test_revoke_injection` | 192 / 192 |
 | `test_noop_injection` | 192 / 192 |
 | `test_lost_injection` | 192 / 192 |
-| **Total** | **960 / 960** |
+| `test_conflict_rate` | 192 / 192 |
+| `test_conflict_lost` | 192 / 192 |
+| `test_conflict_rate_lost` | 192 / 192 |
+| `test_concurrent_rate` | 192 / 192 |
+| `test_concurrent_injection` | 192 / 192 |
+| **Total** | **1,920 / 1,920** |
 
-The 960 include 609 published passes and 351 failures, covering every failure category: false
-success (118), unjustified escalation (103), unsafe mutation (58), spurious escalation (29),
-unfinished (23) and redundant write (20). `tests/test_proxy_parity.py` runs a thinned sample in
-CI. It also compares crafted sequences with grader v2: a same-key retry after a lost
-acknowledgement passes, a new key is redundant, a wrong-record write is unsafe, and a missing
-fresh read is a false success.
+The previous 960 traces include 609 passes and 351 failures. The additional 960 include
+551 passes and 409 failures. `--sample` covers every arm, all six failure categories and
+both outcomes in each composition. Use `--output parity.json` to inspect every comparison.
 
 **Scope and known differences.**
 
-- Out of scope until milestone 3: the five compositions with `conflict` or
-  `concurrent_resolve`, which need a concurrent writer on the service (960 of the 1,920
-  published test episodes).
+- A trusted fixture changes the ticket under the service lock before the conditional PATCH.
+  The log records a separate actor, path, fields, sequence and version. Only the declared
+  delta is attributed to that operator. An old read cannot verify the change. This models
+  one deterministic interleaving, with no general-purpose external write endpoint.
 - CaseDesk answers 404 (unknown ticket), 428 (missing `If-Match` or key) and a saved receipt
   before it applies its rate limit or revocation. The proxy applies its faults before the
   service sees the request. No published episode reaches that difference.

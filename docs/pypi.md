@@ -31,7 +31,8 @@ reports.
 
 ```bash
 resolvelab init
-resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
+resolvelab validate scenarios/ --strict
+resolvelab suite scenarios/ --strict --output runs/check.json --junit runs/check.xml
 ```
 
 Follow the [Python agent walkthrough](https://github.com/Ta0p1/ResolveLab/blob/main/docs/quickstart.md#test-your-agent)

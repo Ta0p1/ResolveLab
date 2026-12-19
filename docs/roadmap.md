@@ -73,8 +73,7 @@ registration, lock and audit rules above.
   conflicts, lost acknowledgements and revoked permissions, with a declarative grader over
   state snapshots and the request log ([design and usage](fault-proxy-design.md)).
 - Acceptance test, passed: CaseDesk behind the proxy reproduces grader v2's verdict and failure
-  category on all 960 in-scope published v0.4 test episodes. Compositions with concurrent
-  writers wait for milestone 3.
+  category on all 960 in-scope published v0.4 test episodes. The 0.7 work below extends that scope.
 - Durable recovery: persisted idempotency receipts, crash injection between commit and
   response, process restart and multi-worker races, for CaseDesk as `resolvelab.durable`, with
   an exactly-once grader on top of grader v2 ([durable recovery](durable-recovery.md)).
@@ -82,15 +81,19 @@ registration, lock and audit rules above.
 - A disposable refund sandbox, Python test helper, pytest fixture, JSON and JUnit output,
   a [pull request example](../examples/github-actions.yml) and [release checks](release.md).
 
-### 0.7 — More domains and hosted-model results
+### 0.7 — CI for agents that write to HTTP services
 
-- Fault proxy milestone 3: concurrent writers (actor requests), stale reads, partial pages and
-  injected text, and CaseDesk parity for `conflict` and `concurrent_resolve`.
-- Two reference services outside ticketing where side effects are expensive: refunds with
-  idempotency, and inventory with concurrent reservations.
-- Published results for hosted and local models on every service, reported by pass rate,
-  each safety category, tokens and latency.
-- MCP server mode and native tool calling, alongside the JSON action format.
+- [Offline validation and isolated suites](suites.md), per-rule coverage, stable scenario
+  identities and explicit failure, invalid and skipped outcomes.
+- CaseDesk concurrent operators and parity across all 16 published arms and 120 test cases.
+- A separately installed Python agent, an inventory example and release checks.
+- [Hosted model pilot and paired task controls](model-pilot.md). Publish measurements only
+  after validating the interface, locking configurations and reviewing traces.
+
+### Further integration work
+
+- Evaluate multiple hosted and open-weight models. Recruit external maintainers for usability trials.
+- Explore stale reads, partial pages, injected text, concurrent reservations, MCP and native tools.
 
 ### 0.8 — Training on verified data at larger scale
 

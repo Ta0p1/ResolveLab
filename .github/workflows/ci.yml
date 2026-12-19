@@ -1,13 +1,59 @@
 name: checks
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  quick:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          base = os.environ["BASE"]
+          docs = False
+          if base and set(base) != {"0"} and os.environ["GITHUB_REF_TYPE"] != "tag":
+              paths = subprocess.run(["git","diff","--no-renames","--name-only","-z",base,"HEAD"],stdout=subprocess.PIPE)
+              names = paths.stdout.rstrip(b"\0").split(b"\0")
+              docs = paths.returncode == 0 and all(
+                  p in (b"README.md", b"README.zh-CN.md", b"CONTRIBUTING.md") or
+                  (p.startswith(b"docs/") and p.endswith(b".md") and p != b"docs/pypi.md")
+                  for p in names)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as output:
+              print("full="+str(not docs).lower(),file=output)
+          PY
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c constraints.txt -e ".[dev]"
+      - run: ruff check . && ruff format --check .
+      - run: python scripts/check_docs.py
+      - run: python -m pytest -q tests/test_suite.py tests/test_scenario_integrity.py tests/test_pilot.py
+      - run: python -m build && python scripts/check_distribution.py dist
+      - run: python scripts/smoke_wheel.py dist/*.whl
+
   regression:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -24,6 +70,11 @@ jobs:
       - run: ruff format --check .
       - run: pytest -q
       - run: resolvelab eval --seeds 42 73 101 --require-policy reference --output artifacts/ci-evaluation.json
+      - if: matrix.python == '3.13'
+        run: |
+          python scripts/check_isolation.py
+          python scripts/check_pairs.py
+          python scripts/check_proxy_parity.py --sample --output runs/parity.json
       - run: python examples/casedesk_quickstart.py
       - run: resolvelab casedesk run --episode test-test_conflict_rate-07 --model teacher
       - run: python examples/casedesk_env_loop.py
@@ -54,8 +105,12 @@ jobs:
             artifacts/ci-evaluation.json
             runs/refund.json
             runs/refund.xml
+            runs/parity.json
+            runs/pairs.json
 
   windows-wheel:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -67,8 +122,12 @@ jobs:
       - run: python -m pip install -c constraints.txt build
       - run: python -m build
       - run: python scripts/smoke_wheel.py (Get-ChildItem -Path dist -Filter *.whl).FullName
+      - run: python -m pip install -c constraints.txt (Get-ChildItem -Path dist -Filter *.whl).FullName
+      - run: python scripts/check_isolation.py
 
   training-contract:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -80,3 +139,21 @@ jobs:
       - run: pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -c constraints.txt -r requirements-training.txt -e ".[dev]"
       - run: pytest tests/test_training_loss.py tests/test_http_grammar.py tests/test_dialect_grammar.py -q
+
+  required:
+    if: always()
+    needs: [quick, regression, windows-wheel, training-contract]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all selected jobs
+        env:
+          QUICK: ${{ needs.quick.result }}
+          FULL: ${{ needs.quick.outputs.full }}
+          RESULTS: ${{ needs.regression.result }} ${{ needs.windows-wheel.result }} ${{ needs.training-contract.result }}
+        run: |
+          test "$QUICK" = success
+          case "$FULL" in
+            true) test "$RESULTS" = "success success success" ;;
+            false) test "$RESULTS" = "skipped skipped skipped" ;;
+            *) exit 1 ;;
+          esac

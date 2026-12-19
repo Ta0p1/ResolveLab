@@ -1,5 +1,7 @@
 # Documentation
 
+See [strict suites](suites.md) and [model evaluation](model-pilot.md) for the 0.7 candidate.
+
 ## Start with the PyPI package
 
 In a Python 3.11+ virtual environment, install [ResolveLab](https://pypi.org/project/resolvelab/)

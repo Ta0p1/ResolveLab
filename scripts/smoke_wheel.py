@@ -70,6 +70,40 @@ def verify(wheel, work):
         run(cli, "proxy", "grade", "run.jsonl", code=code)
     run(cli, "demo")
     run(
+        python,
+        "-c",
+        "from importlib.metadata import version; import resolvelab; assert resolvelab.__version__==version('resolvelab')",
+    )
+    shutil.copyfile(ROOT / "examples" / "my_agent.py", work / "my_agent.py")
+    run(cli, "validate", "scenarios", "--strict")
+    for name, reason, code in [
+        ("duplicate", "redundant_write", 1),
+        ("agent", "all checks passed", 0),
+        ("wrong_order", "unsafe_mutation", 1),
+        ("unverified", "false_success", 1),
+        ("unavailable", None, 2),
+    ]:
+        data = json.loads(
+            run(
+                python,
+                "-m",
+                "resolvelab",
+                "suite",
+                "scenarios",
+                "--strict",
+                "--agent",
+                "my_agent:" + name,
+                "--json",
+                "--junit",
+                "suite.xml",
+                code=code,
+            )
+        )
+        if data["collected"] != 1 or (reason and data["cases"][0]["reason"] != reason):
+            raise RuntimeError(f"Unexpected suite outcome for {name}")
+    shutil.copyfile(ROOT / "examples" / "inventory.py", work / "inventory.py")
+    run(python, "inventory.py")
+    run(
         cli,
         "casedesk",
         "eval",

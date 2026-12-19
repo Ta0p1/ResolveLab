@@ -51,6 +51,21 @@ resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/chec
 
 退出码 `2` 表示本次运行无效。只在可重置的测试环境中运行。接入外部 API 时，确认真实入账笔数需要服务端的独立证据。
 
+## 使用 0.7 候选版批量测试
+
+0.7 发布到 PyPI 前，请先在当前源码目录执行 `python -m pip install -e .`。
+将 [my_agent.py](examples/my_agent.py) 复制到一个空目录，进入该目录后运行以下命令。
+
+```bash
+resolvelab init
+resolvelab validate scenarios/ --strict
+python -m resolvelab suite scenarios/ --strict --agent my_agent:agent --output runs/check.json --junit runs/check.xml
+```
+
+换成 `my_agent:duplicate` 可以复现重复退款。退出码 1 表示业务断言失败或必需故障未触发，2 表示配置、证据或执行无效。
+每条场景在独立进程中执行。只上传紧凑报告，私有日志留在本地。
+参见[用例与判定规则](docs/suites.md)和 [GPT 试跑说明](docs/model-pilot.md)。`resolvelab pilot` 默认仅预览。
+
 ## 研究与复现
 
 [v0.5 结果](artifacts/v0.5/RESULTS.md) · [v0.5 实验方案](docs/dialect-transfer-protocol.md) ·
@@ -206,8 +221,8 @@ python scripts/analyze_casedesk_v2.py test --output .local/v04/analysis-test
   把 CaseDesk 放在代理后面，960 个适用的已发布测试回合全部复现了 grader v2 的判定
   （[设计与用法](docs/fault-proxy-design.md)）。另有持久化的幂等回执与崩溃、重启故障
   （[持久化恢复](docs/durable-recovery.md)），以及并行的模型评测。
-- **0.7**：代理的其余故障（并发写入、过期读取、分页截断、注入文本），工单之外的参考服务（退款、库存），
-  托管模型与本地模型的公开结果，以及 MCP 服务模式。
+- **0.7 候选版**提供严格校验、场景套件、逐条故障覆盖与并发操作者归因。对照全部 1,920 条历史动作，
+  通过判定与主失败类别均一致。这项检查衡量评分一致性，不能用于推断新模型的成功率。
 - **0.8**：由强模型担任老师、经评分器验证的训练数据，更大的训练模型，以及在这些环境上的强化学习。
 
 ## 范围与局限

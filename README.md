@@ -59,6 +59,21 @@ resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/chec
 Exit code `2` signals an invalid run. Use disposable test services. On a custom API,
 proving a durable business commit requires independent evidence from the service.
 
+## Run an isolated suite with the 0.7 candidate
+
+Until 0.7 reaches PyPI, install this checkout with `python -m pip install -e .`.
+From a new directory, copy [my_agent.py](examples/my_agent.py) and run the following.
+
+```bash
+resolvelab init
+resolvelab validate scenarios/ --strict
+python -m resolvelab suite scenarios/ --strict --agent my_agent:agent --output runs/check.json --junit runs/check.xml
+```
+
+Switch to `my_agent:duplicate` to see a duplicate refund. Exit 1 means a failed assertion
+or missing required fault. Exit 2 indicates invalid evidence, configuration or execution.
+See [suite rules](docs/suites.md) and [the offline GPT pilot preview](docs/model-pilot.md).
+
 ## Research
 
 [v0.5 results](artifacts/v0.5/RESULTS.md) · [v0.5 protocol](docs/dialect-transfer-protocol.md) ·
@@ -288,9 +303,9 @@ other APIs ([roadmap](docs/roadmap.md)):
   960 of 960 in-scope published test episodes ([design and usage](docs/fault-proxy-design.md)).
   Durable idempotency receipts with crash and restart faults
   ([durable recovery](docs/durable-recovery.md)), and parallel model evaluation.
-- **0.7:** the remaining proxy faults (concurrent writers, stale reads, partial pages, injected
-  text), reference services beyond ticketing (refunds, inventory), published results for
-  hosted and local models, and an MCP server mode.
+- **0.7 candidate** adds strict suites, evidence for each injected fault and a separate
+  concurrent operator. All 1,920 published CaseDesk replays agree on pass and primary
+  failure category. This measures grader agreement on recorded actions.
 - **0.8:** grader-verified training data from strong-model teachers, larger trained models and
   RL on the environments.
 

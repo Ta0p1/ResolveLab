@@ -148,9 +148,9 @@ sibling records and account for pagination.
 ## CI outputs
 
 Copy the [GitHub Actions example](../examples/github-actions.yml) to
-`.github/workflows/refund.yml` in your project. It pins the PyPI release, runs the
-passing demo and uploads JSON and JUnit reports even when a check fails. Once you
-commit `my_agent.py` and `scenarios/refund.yaml`, replace the demo step with
+`.github/workflows/refund.yml` in your project. The example pins the published version and expects `my_agent.py`
+and `scenarios/refund.yaml` created with that version. A comment shows how to switch
+to the 0.7 suite. The published single-case command is
 
 ```bash
 python -m resolvelab test scenarios/refund.yaml --agent my_agent:agent --output runs/check.json --junit runs/check.xml
@@ -189,6 +189,13 @@ dev items share a composition. Use the full dev set for comparisons. `--min-rate
 to 1. Even a lower threshold blocks unsafe writes, duplicate commits, false success and
 spurious escalation. For interrupted runs use `eval --resume` with matching metadata and
 unchanged trace files. Changing only worker count is supported. See [provider options](models.md).
+
+## Multiple scenarios in 0.7
+
+Use [strict validation and isolated suites](suites.md) to run a directory or manifest,
+require fault exposure and replay one failing case by name. See the
+[budgeted pilot](model-pilot.md) for an opt-in GPT run. Install the candidate from this
+checkout until it reaches PyPI.
 
 ## Evidence and compatibility
 
