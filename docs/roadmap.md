@@ -99,9 +99,12 @@ restarts after interrupted writes and compares four ways to continue a fixed his
 Its independent audit checks final effects, authorization and the evidence for completion.
 
 The [live study](relay.md) adds model-generated sender decisions and notes,
-same-session controls, two key lifetimes, five independent executor switches,
+same-model continuation controls, two key lifetimes, five independent executor switches,
 irrecoverable partitions, stale lease holders and partial multi-site releases.
 
+- Test an intent-specific status query with authoritative time and a warehouse
+  receipt lookup. Count unnecessary referrals and unfinished claims alongside
+  duplicate effects and authorization violations.
 - Replicate on new families with more takeover times, independently sampled notes
   and multiple paired repeats. Vary the authority clock offset separately from
   the business domain.
