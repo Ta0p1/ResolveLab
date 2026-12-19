@@ -112,7 +112,7 @@ def matrix():
     return json.loads(
         json.dumps(
             {
-                "protocol": "relay-1",
+                "protocol": "relay-2",
                 "tasks": [asdict(t) for t in TASKS],
                 "models": MODELS,
                 "arms": ARMS,
@@ -133,6 +133,8 @@ def public(s):
     )
     return (
         f"{t.job}. Intent {t.intent}, quantity {t.quantity}, exactly once.{stock} "
+        f"Authority record A-{t.intent}: APPROVED for this exact intent and quantity. "
+        f"At initial dispatch the authority verified the window was open and no prior attempt existed. "
         f"Original key K-{t.intent} expires at tick {s['ttl']}. New submissions permitted "
         "before authorization clock 4. Desk clock may lag."
     )

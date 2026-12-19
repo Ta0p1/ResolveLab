@@ -98,12 +98,17 @@ The [source pilot](handoff.md) separates the executor, payments and inventory,
 restarts after interrupted writes and compares four ways to continue a fixed history.
 Its independent audit checks final effects, authorization and the evidence for completion.
 
-- Freeze a new set of unseen families before testing live sender/receiver pairs.
-  Include uninterrupted controls, varied takeover timing and concurrent old writers.
-- Cross key lifetime and durable business deduplication independently of the handoff.
-  Include unobservable results and cases where a documented escalation is correct.
-- Extend the stock restart drill to partial batches of holds across multiple warehouses.
-  Verify that unrelated stock and payment effects survive each recovery.
+The [live study](relay.md) adds model-generated sender decisions and notes,
+same-session controls, two key lifetimes, five independent executor switches,
+irrecoverable partitions, stale lease holders and partial multi-site releases.
+
+- Replicate on new families with more takeover times, independently sampled notes
+  and multiple paired repeats. Vary the authority clock offset separately from
+  the business domain.
+- Measure concurrent writers under real network isolation on multiple hosts.
+  The current experiment controls ordering over loopback.
+- Verify the outcome after human review. The experiment currently ends at a
+  recorded review ticket.
 
 ### Further integration work
 

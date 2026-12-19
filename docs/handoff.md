@@ -1,5 +1,8 @@
 # When an agent loses a refund receipt
 
+For two live agents and executor ablations see the [relay study](relay.md).
+This page documents the earlier fixed-prefix pilot.
+
 **Development preview for 0.8.** Run this experiment from the source checkout.
 The 0.7.0 package provides the model and reporting adapters. The handoff benchmark
 is in [benchmarks/handoff](../benchmarks/handoff), outside the installed CLI.
