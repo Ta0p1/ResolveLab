@@ -15,11 +15,9 @@ jobs:
         with:
           python-version: "3.13"
       # Commit my_agent.py and scenarios/ in the repository under test.
-      - run: python -m pip install resolvelab==0.6.0
-      - run: python -m resolvelab test scenarios/refund.yaml --agent my_agent:agent --output runs/check.json --junit runs/check.xml
-      # After installing 0.7, replace the test step with these two steps.
-      # - run: resolvelab validate scenarios/ --strict
-      # - run: python -m resolvelab suite scenarios/ --strict --agent my_agent:agent --output runs/check.json --junit runs/check.xml
+      - run: python -m pip install resolvelab==0.7.0
+      - run: resolvelab validate scenarios/ --strict
+      - run: python -m resolvelab suite scenarios/ --strict --agent my_agent:agent --output runs/check.json --junit runs/check.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
