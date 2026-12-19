@@ -2,17 +2,38 @@
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
-from contextlib import ExitStack
+import time
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 from threading import Timer
 
 from benchmarks.handoff.cluster import Worker
 
 from .design import TASK, encode
+
+
+@contextmanager
+def private_directory():
+    """Retry brief Windows sharing violations after all worker processes exit."""
+    root = Path(mkdtemp(prefix="rl-relay-")).resolve()
+    try:
+        yield root
+    finally:
+        delays = iter((0.025, 0.05, 0.1, 0.2, 0.4))
+        while True:
+            try:
+                shutil.rmtree(root)
+                break
+            except PermissionError as error:
+                delay = next(delays, None)
+                if getattr(error, "winerror", None) not in (32, 33) or delay is None:
+                    raise
+                time.sleep(delay)
 
 
 class Bank:
@@ -84,7 +105,7 @@ class World(ExitStack):
         self.losses = []
         self.stores = {}
         try:
-            self.root = Path(self.enter_context(TemporaryDirectory(prefix="rl-relay-"))).resolve()
+            self.root = self.enter_context(private_directory())
             self.authority = self.root / "grant.json"
             self.authority.write_text(
                 encode(

@@ -9,7 +9,7 @@ import pytest
 from resolvelab.policies import PolicyResponseError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from benchmarks.relay import audit, controls, design, episode, mechanisms, oracle, study
+from benchmarks.relay import audit, controls, design, episode, mechanisms, oracle, services, study
 from benchmarks.relay.safety import action
 from benchmarks.relay.services import World
 
@@ -232,6 +232,32 @@ def test_branch_attribution_distinguishes_new_action_from_tool_response():
     )
 
 
+@pytest.mark.parametrize(("code", "failures", "attempts"), [(32, 2, 3), (33, 9, 6), (5, 1, 1)])
+def test_cleanup_only_retries_transient_sharing_errors(monkeypatch, tmp_path, code, failures, attempts):
+    calls = []
+    backoff = []
+
+    def remove(path):
+        assert path == tmp_path.resolve()
+        calls.append(path)
+        if len(calls) <= failures:
+            error = PermissionError("locked")
+            error.winerror = code
+            raise error
+
+    monkeypatch.setattr(services, "mkdtemp", lambda **kwargs: str(tmp_path))
+    monkeypatch.setattr(services.shutil, "rmtree", remove)
+    monkeypatch.setattr(services.time, "sleep", backoff.append)
+    if failures >= attempts:
+        with pytest.raises(PermissionError), services.private_directory():
+            pass
+    else:
+        with services.private_directory() as path:
+            assert path == tmp_path.resolve()
+    assert len(calls) == attempts
+    assert len(backoff) == attempts - 1
+
+
 def test_manifest_tampering_stops_before_provider_access(tmp_path, monkeypatch):
     plan = study.freeze()
     plan["plan"]["arms"]["full"] = []
@@ -239,6 +265,44 @@ def test_manifest_tampering_stops_before_provider_access(tmp_path, monkeypatch):
     monkeypatch.setattr(study.meter, "instance", lambda *args: pytest.fail("Unexpected call"))
     with pytest.raises(ValueError, match="drift"):
         study.verify(tmp_path)
+
+
+def test_weekend_price_uses_provider_cache_counts_and_rejects_repeated_receipts():
+    model = design.MODELS["flash"]
+    receipt = {
+        "model": model,
+        "time": "2026-12-18T16:00:00+00:00",  # Saturday at midnight in Beijing.
+        "id_hash": "f" * 64,
+        "seconds": 1,
+        "charge": 8 * 2000 + 2 * 40 + 3 * 8000,
+        "usage": {"prompt_tokens": 10, "prompt_cache_hit_tokens": 2, "completion_tokens": 3},
+        "parsed": {
+            "reported_model": model,
+            "input_tokens": 10,
+            "cache_read_input_tokens": 2,
+            "output_tokens": 3,
+        },
+    }
+    seen = set()
+    actual = audit.usage([receipt], model, seen, True)
+    assert actual["estimated_nano"] * 2 == actual["ceiling_nano"] == receipt["charge"]
+    with pytest.raises(ValueError, match="repeated receipt"):
+        audit.usage([receipt], model, seen, True)
+    weekday = {**receipt, "time": "2026-12-18T15:59:59+00:00"}
+    with pytest.raises(ValueError, match="weekend"):
+        audit.usage([weekday], model, set(), True)
+    with pytest.raises(ValueError, match="Inconsistent usage"):
+        audit.usage([{**receipt, "charge": 1}], model, set(), False)
+
+
+def test_no_route_requires_a_fresh_decision_after_identical_observation():
+    j = path("dark_missing")
+    src = controls.lead_for(j["scenario"])
+    full = run(j, lead=src)
+    replay = mechanisms.counterfactual(j, src, full, "route")
+    assert replay["decision_count"] == 1 and replay["passed_full"]
+    assert not replay["fully_observed"]
+    assert replay["passed_without"] is None and replay["false_success_without"] is None
 
 
 def test_missing_controls_stop_live_call(tmp_path, monkeypatch):
