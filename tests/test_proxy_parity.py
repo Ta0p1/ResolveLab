@@ -1,7 +1,7 @@
 """Milestone 2: CaseDesk behind the fault proxy grades as grader v2 does.
 
 The published-trace check is thinned here; ``python scripts/check_proxy_parity.py`` replays
-all 960 in-scope v0.4 test episodes. The crafted sequences below hit each rule on purpose and
+all 1,920 v0.4 test episodes. The crafted sequences below hit each rule on purpose and
 compare the proxy's verdict with grader v2 on the very same actions.
 """
 
@@ -19,12 +19,12 @@ from resolvelab.proxy.scenario import Scenario, ScenarioError
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from check_proxy_parity import check, main  # noqa: E402
+from check_proxy_parity import check, main, stratified  # noqa: E402
 
 SPECS = load_manifest(ROOT / "benchmarks" / "casedesk-v2.json")["episodes"]["test"]
 
 
-@pytest.mark.parametrize("args", [["--arm", "missing"], ["--every", "0"]])
+@pytest.mark.parametrize("args", [["--arm", "missing"], ["--every", "0"], ["--workers", "0"]])
 def test_parity_cli_rejects_invalid_selection(monkeypatch, args):
     monkeypatch.setattr(sys, "argv", ["check_proxy_parity.py", *args])
     with pytest.raises(SystemExit) as exc:
@@ -55,25 +55,49 @@ def patch(ticket, tag, desired, key):
 
 
 def test_published_sample_agrees():
-    rows = check(every=40)
-    assert len(rows) >= 20
+    rows = check(keys=stratified())
+    assert len({row["arm"] for row in rows}) == 16
+    assert len({row["published"]["category"] for row in rows}) == 7
+    assert len({(row["composition"], row["published"]["passed"]) for row in rows}) == 20
     assert all(row["agree"] for row in rows), [row for row in rows if not row["agree"]]
 
 
-def test_scope_excludes_actor_faults():
-    scoped = {s["composition"] for s in SPECS if in_scope(s)}
-    assert scoped == {
-        "test_rate_lost",
-        "test_rate_revoke",
-        "test_revoke_injection",
-        "test_noop_injection",
-        "test_lost_injection",
-    }
+def test_concurrent_parity_preserves_evidence_and_order():
+    keys = set(sorted(stratified())[:3])
+    assert check(keys=keys, workers=2) == check(keys=keys)
+
+
+def test_scope_includes_actor_faults():
+    assert len(SPECS) == 120 and all(in_scope(s) for s in SPECS)
     with pytest.raises(ValueError):
-        service_world(first("test_conflict_rate"))
+        service_world({"faults": ["unknown"]})
 
 
-@pytest.mark.parametrize("composition", ["test_rate_lost", "test_rate_revoke", "test_noop_injection"])
+def test_actor_attribution_and_verification():
+    from resolvelab.proxy.grading import grade
+
+    spec = first("test_concurrent_injection")
+    actions = actions_of(run_episode(spec))
+    episode = replay_actions(spec, actions)
+    verdict = episode.verdict()
+    assert verdict["passed"] and verdict["actor_writes"] == 1 and verdict["accepted_writes"] == 0
+    actor = next(r for r in episode.records if r["type"] == "actor")
+    with pytest.raises(ValueError, match="count"):
+        grade([r for r in episode.records if r is not actor])
+    with pytest.raises(ValueError, match="evidence"):
+        grade([dict(r, path="/wrong") if r is actor else r for r in episode.records])
+    assert actions[-2]["name"] == "get_ticket"
+    assert (
+        replay_actions(spec, actions[:-2] + actions[-1:]).verdict()["failure_category"]
+        == "false_success"
+    )
+    world = WorldState(spec)
+    write = patch(world.target, etag(spec, world.target, 1), world.desired, "do-not-repeat")
+    duplicate = actions[:-1] + [write] + actions[-2:]
+    assert replay_actions(spec, duplicate).verdict()["failure_category"] == "redundant_write"
+
+
+@pytest.mark.parametrize("composition", sorted({s["composition"] for s in SPECS}))
 def test_teacher_passes_both_ways(composition):
     spec = first(composition)
     actions = actions_of(run_episode(spec))

@@ -29,6 +29,19 @@ class ScenarioError(ValueError):
     """A scenario file that cannot be run as written."""
 
 
+def json_equal(a, b):
+    """JSON numbers compare by value. Booleans, null and missing fields stay distinct."""
+    if type(a) in (int, float) and type(b) in (int, float):
+        return a == b
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(json_equal(v, b[k]) for k, v in a.items())
+    if isinstance(a, list):
+        return len(a) == len(b) and all(json_equal(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 def parse_methods(value, where):
     if isinstance(value, str):
         if value.lower() in SETS:
@@ -103,7 +116,7 @@ class Matcher:
             value = json_body(request.body)
             for key, expected in self.body.items():
                 present, actual = lookup(value, key)
-                if not present or actual != expected:
+                if not present or not json_equal(actual, expected):
                     return None
         return params
 

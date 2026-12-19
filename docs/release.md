@@ -26,7 +26,10 @@ on a published release until production verification passes.
 ```bash
 python -m pip install -c constraints.txt -e ".[dev]" twine
 python -m pytest -q
-python scripts/check_proxy_parity.py
+python scripts/check_docs.py
+python scripts/check_isolation.py
+python scripts/check_pairs.py
+python scripts/check_proxy_parity.py --output runs/parity.json
 python -m build --outdir .local/release-dist
 python -m twine check --strict .local/release-dist/*
 python scripts/check_distribution.py .local/release-dist --tag v0.6.0
@@ -37,6 +40,12 @@ Choose an empty distribution directory. The smoke test creates a disposable virt
 environment outside the checkout and installs the wheel with its pytest extra.
 It exercises refund policies, CLI codes, JSON, JUnit, a pytest fixture, a CaseDesk
 measurement and offline check, and durable recovery.
+
+For 0.7 and later, check both Linux and Windows isolation jobs, review every
+parity mismatch, and verify the external-agent example against the published
+version in a separate directory. The `required` job aggregates the checks selected
+for each PR. Configure that status in repository rules after it has run successfully.
+Ordinary CI and release verification must stay free of hosted model credentials.
 
 ## Publication
 

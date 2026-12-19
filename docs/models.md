@@ -31,6 +31,7 @@ are summarised at the end.
 | `hf:Qwen/Qwen3-0.6B[@rev]` | local Transformers on a CUDA GPU | the study's JSON Schema, token-level (LM Format Enforcer) | `requirements-training.txt` |
 | `ollama:<model>` | local [Ollama](https://ollama.com) native API | the study's JSON Schema as `format` | Ollama + `ollama pull <model>` |
 | `openai:<model>` | any OpenAI-compatible server (vLLM, SGLang, OpenRouter, OpenAI) | portable JSON Schema via `response_format` | base |
+| `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` | DeepSeek Chat Completions | JSON object with local action validation | base |
 | `anthropic:<model>` | Claude through the Anthropic SDK | portable JSON Schema via `output_config.format` | `pip install "resolvelab[anthropic]"` |
 
 Options are `--option KEY=VALUE`, repeatable:
@@ -43,6 +44,9 @@ Options are `--option KEY=VALUE`, repeatable:
   `temperature` (0, or `none`), `token_field` (`max_tokens` or `max_completion_tokens`),
   `strict` (true), `extra` (a JSON object merged into every request, e.g. vLLM's
   `{"chat_template_kwargs": {"enable_thinking": false}}`).
+- `deepseek` accepts `max_output` (192), `temperature` (0) and `timeout` (300 seconds).
+  It reads `DEEPSEEK_API_KEY` and uses only `https://api.deepseek.com`. The preset disables
+  thinking to keep the output budget available for the action.
 - `anthropic`: `effort` (high; `none` to omit), `max_tokens` (16000). Credentials resolve the
   SDK's way (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or an `ant auth login` profile).
 
@@ -50,6 +54,23 @@ Only the default OpenAI API endpoint automatically uses `OPENAI_API_KEY`. For a 
 server set `--option api_key_env=MY_PROVIDER_KEY` explicitly. Use a plain base URL without
 credentials or query parameters. Treat `extra` as public configuration. Do not put credentials
 there. Store detailed reports and traces privately.
+
+### DeepSeek
+
+Set `DEEPSEEK_API_KEY` in the process environment through your secret manager.
+The following command runs one synthetic development episode. Each decision sends
+the conversation to DeepSeek and incurs [API charges](https://api-docs.deepseek.com/quick_start/pricing/).
+
+```bash
+resolvelab casedesk run --episode dev-dev_conflict_injection-00 --model deepseek:deepseek-flash
+```
+
+DeepSeek's [JSON mode](https://api-docs.deepseek.com/guides/json_mode/) constrains the
+response to a JSON object. ResolveLab validates the action name and arguments locally.
+An invalid action ends the episode without a retry. Reports record this difference
+from server-side schema enforcement in the model metadata.
+
+### Reports and resuming a run
 
 Use [casedesk check](quickstart.md#check-a-casedesk-report) to enforce quality thresholds.
 `eval` and `run` exit 2 for inference or teacher availability errors. To resume, use the same
@@ -75,7 +96,7 @@ rows and traces of `--workers 1` apart from timing (`tests/test_parallel_eval.py
 |---|---|---|
 | `teacher` | yes | scripted, no model |
 | `hf:` | no, refused before the model loads | one GPU model in this process decodes one sequence at a time; serve it with vLLM and use `openai:` instead |
-| `openai:` | yes | each running episode has its own client; the server batches the requests |
+| `openai:`, `deepseek:` | yes | each running episode has its own client |
 | `anthropic:` | yes | each running episode has its own provider instance, because the provider replays that episode's own earlier turns |
 | `ollama:` | yes | Ollama decodes up to `OLLAMA_NUM_PARALLEL` requests at once and queues the rest |
 
@@ -85,7 +106,7 @@ Things to check before raising N:
   (300 s by default) waiting. For Ollama, set `OLLAMA_NUM_PARALLEL` to at least N on the
   server (each slot reserves its own `num_ctx` of memory). vLLM schedules up to its
   `--max-num-seqs` requests at once.
-- **Rate limits end episodes.** `openai:` does not retry and `anthropic:` retries only as the
+- **Rate limits end episodes.** `openai:` and `deepseek:` do not retry. `anthropic:` retries only as the
   SDK does (twice for 408/409/429/5xx). An episode whose request still fails ends with
   `error: inference_error` and counts as a failure, so keep N within the API's rate limit and
   check the rows' `error` field before quoting a score.
@@ -124,8 +145,8 @@ replaces a model's decision; text that is not a valid action ends the episode as
   schema: `name` is an enum of the six tools and `arguments` an `anyOf` of their argument
   schemas, without numeric bounds. The model emits the same `{"name", "arguments"}` shape and
   the same validation rejects mismatched pairs and out-of-range values afterwards.
-- **Hosted models think by default.** Thinking tokens are counted in `output_tokens`; compare
-  success together with tokens and latency, not success alone.
+- **Thinking depends on the provider.** The DeepSeek preset disables it. When enabled,
+  thinking tokens count toward `output_tokens`. Compare success together with tokens and latency.
 - **Claude refusals end the episode** (`refusal`). Server-side refusal fallbacks are not
   enabled, because a fallback would hand the episode to a different model mid-run.
 - **The v0.4 test pool is public.** A new model's score on it is a post-hoc measurement, not a

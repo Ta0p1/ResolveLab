@@ -10,6 +10,8 @@ probe:
   - GET /orders
 faults:
   - kind: lost_ack
+    id: refund_ack_lost
+    required: true
     match: {method: POST, path: /orders/7/refund, occurrence: 1}
 grade:
   allowed_changes:

@@ -39,6 +39,7 @@ class Proxy:
         self.clock = 0  # virtual seconds
         self.seq = 0
         self.claim = None
+        self.exhausted = False
         self.finished = threading.Event()
         self.lock = threading.RLock()
 
@@ -51,6 +52,10 @@ class Proxy:
         with self.lock:
             if self.finished.is_set():
                 return Response.json(409, {"error": "episode_finished"})
+            if self.scenario.max_requests is not None and self.seq >= self.scenario.max_requests:
+                self.exhausted = True
+                self.finished.set()
+                return Response.json(429, {"error": "max_requests"})
             self.seq += 1
             seq = self.seq
             self.log.write(self.record("request", seq, request, clock=self.clock))

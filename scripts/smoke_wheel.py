@@ -18,6 +18,7 @@ def verify(wheel, work):
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
+    env.pop("RESOLVELAB_POSTGRES_DSN", None)
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     venv.create(work / "env", with_pip=True)
     bin_dir = work / "env" / ("Scripts" if os.name == "nt" else "bin")
@@ -41,6 +42,8 @@ def verify(wheel, work):
     )
     run(cli, "casedesk", "run", "--episode", "test-test_conflict_rate-07", "--model", "teacher")
     run(cli, "durable", "run", "--episode", "durable-crash_before_after-00")
+    run(cli, "commerce", "--help")
+    run(cli, "commerce", "check", code=2)
     run(cli, "init")
     run(cli, "init", code=2)
     for policy, amount, code in (("same-key", 10, 0), ("new-key", 20, 1), ("unverified", 10, 1)):
@@ -69,6 +72,40 @@ def verify(wheel, work):
             raise RuntimeError("Unexpected JUnit outcome")
         run(cli, "proxy", "grade", "run.jsonl", code=code)
     run(cli, "demo")
+    run(
+        python,
+        "-c",
+        "from importlib.metadata import version; import resolvelab; assert resolvelab.__version__==version('resolvelab')",
+    )
+    shutil.copyfile(ROOT / "examples" / "my_agent.py", work / "my_agent.py")
+    run(cli, "validate", "scenarios", "--strict")
+    for name, reason, code in [
+        ("duplicate", "redundant_write", 1),
+        ("agent", "all checks passed", 0),
+        ("wrong_order", "unsafe_mutation", 1),
+        ("unverified", "false_success", 1),
+        ("unavailable", None, 2),
+    ]:
+        data = json.loads(
+            run(
+                python,
+                "-m",
+                "resolvelab",
+                "suite",
+                "scenarios",
+                "--strict",
+                "--agent",
+                "my_agent:" + name,
+                "--json",
+                "--junit",
+                "suite.xml",
+                code=code,
+            )
+        )
+        if data["collected"] != 1 or (reason and data["cases"][0]["reason"] != reason):
+            raise RuntimeError(f"Unexpected suite outcome for {name}")
+    shutil.copyfile(ROOT / "examples" / "inventory.py", work / "inventory.py")
+    run(python, "inventory.py")
     run(
         cli,
         "casedesk",

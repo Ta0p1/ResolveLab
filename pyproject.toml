@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "resolvelab"
-version = "0.6.0"
+version = "0.7.0"
 description = "Test HTTP agents under faults and grade their decisions from side effects and server state."
 readme = "docs/pypi.md"
 requires-python = ">=3.11"
@@ -34,6 +34,7 @@ dev = ["pytest>=8,<10", "ruff>=0.11,<1", "build>=1.2,<2", "httpx2>=2.18,<3"]
 pytest = ["pytest>=8,<10"]
 browser = ["playwright>=1.50,<2"]
 anthropic = ["anthropic>=1,<2"]
+postgres = ["psycopg[binary]>=3.2,<4"]
 
 [project.scripts]
 resolvelab = "resolvelab.main:main"

@@ -98,6 +98,14 @@ class OpenAICompatibleProvider:
         usage = {
             "input_tokens": tokens.get("prompt_tokens", 0),
             "output_tokens": tokens.get("completion_tokens", 0),
+            "reported_model": body.get("model"),
+            "cache_read_input_tokens": (tokens.get("prompt_tokens_details") or {}).get(
+                "cached_tokens", tokens.get("prompt_cache_hit_tokens", 0)
+            ),
+            "thinking_tokens": (tokens.get("completion_tokens_details") or {}).get(
+                "reasoning_tokens", 0
+            ),
+            "usage_reported": "prompt_tokens" in tokens and "completion_tokens" in tokens,
         }
         choice = body["choices"][0]
         message = choice["message"]
@@ -106,3 +114,25 @@ class OpenAICompatibleProvider:
         if choice.get("finish_reason") == "length":
             fail("max_tokens", "Output stopped at the token limit", usage, seconds)
         return parser((message.get("content") or "").strip(), usage, seconds)
+
+
+def deepseek_provider(model, options):
+    """Use DeepSeek's JSON mode and keep action validation in the caller's parser."""
+    if model not in {"deepseek-flash", "deepseek-v4-pro"}:
+        raise ValueError("Use deepseek:deepseek-flash or deepseek:deepseek-v4-pro")
+    # Keep the credential bound to the official endpoint. Both options and metadata are public.
+    unsupported = options.keys() - {"max_output", "temperature", "timeout"}
+    if unsupported:
+        raise ValueError(f"Unsupported DeepSeek options: {sorted(unsupported)}")
+    if not os.environ.get("DEEPSEEK_API_KEY"):
+        raise ValueError("Set DEEPSEEK_API_KEY before using DeepSeek")
+    provider = OpenAICompatibleProvider(
+        model,
+        base_url="https://api.deepseek.com",
+        api_key_env="DEEPSEEK_API_KEY",
+        strict=False,
+        extra={"response_format": {"type": "json_object"}, "thinking": {"type": "disabled"}},
+        **options,
+    )
+    provider.metadata.update(provider="deepseek", protocol="JSON object with local action validation")
+    return provider

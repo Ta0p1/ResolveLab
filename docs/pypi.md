@@ -31,12 +31,23 @@ reports.
 
 ```bash
 resolvelab init
-resolvelab test scenarios/refund.yaml --output runs/check.json --junit runs/check.xml
+resolvelab validate scenarios/ --strict
+resolvelab suite scenarios/ --strict --output runs/check.json --junit runs/check.xml
 ```
 
 Follow the [Python agent walkthrough](https://github.com/Ta0p1/ResolveLab/blob/main/docs/quickstart.md#test-your-agent)
 to supply your own `--agent module:function`. For the optional pytest fixture, run
 `pip install "resolvelab[pytest]"`.
+
+## PostgreSQL recovery checks
+
+Install `pip install "resolvelab[postgres]"` for the optional
+[commerce sandbox](https://github.com/Ta0p1/ResolveLab/blob/main/docs/postgres-commerce.md).
+Set `RESOLVELAB_POSTGRES_DSN` to a disposable PostgreSQL database, then run
+`resolvelab commerce check` to test process crashes and concurrent retries. The
+command creates a dedicated schema. It uses synthetic orders and no model keys.
+
+## Scope
 
 Use synthetic, resettable environments. Detailed traces can contain request and response data.
 The refund sandbox checks its own ledger. On other APIs, HTTP status alone cannot establish

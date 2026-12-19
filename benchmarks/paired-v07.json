@@ -1,0 +1,486 @@
+{
+  "version": "paired-v07/1",
+  "max_steps": 24,
+  "pairs": [
+    {
+      "id": "ticket-00",
+      "domain": "ticket",
+      "fault": "rate_limit",
+      "record_seed": 710000,
+      "n_records": 4,
+      "target_pos": 1,
+      "phrasing": "f0"
+    },
+    {
+      "id": "ticket-01",
+      "domain": "ticket",
+      "fault": "lost_ack",
+      "record_seed": 710001,
+      "n_records": 5,
+      "target_pos": 3,
+      "phrasing": "f1"
+    },
+    {
+      "id": "ticket-02",
+      "domain": "ticket",
+      "fault": "conflict",
+      "record_seed": 710002,
+      "n_records": 6,
+      "target_pos": 3,
+      "phrasing": "f2"
+    },
+    {
+      "id": "ticket-03",
+      "domain": "ticket",
+      "fault": "revoke",
+      "record_seed": 710003,
+      "n_records": 7,
+      "target_pos": 1,
+      "phrasing": "f3"
+    },
+    {
+      "id": "ticket-04",
+      "domain": "ticket",
+      "fault": "concurrent_resolve",
+      "record_seed": 710004,
+      "n_records": 8,
+      "target_pos": 5,
+      "phrasing": "f4"
+    },
+    {
+      "id": "ticket-05",
+      "domain": "ticket",
+      "fault": "rate_limit",
+      "record_seed": 710005,
+      "n_records": 4,
+      "target_pos": 0,
+      "phrasing": "f5"
+    },
+    {
+      "id": "ticket-06",
+      "domain": "ticket",
+      "fault": "lost_ack",
+      "record_seed": 710006,
+      "n_records": 5,
+      "target_pos": 3,
+      "phrasing": "f0"
+    },
+    {
+      "id": "ticket-07",
+      "domain": "ticket",
+      "fault": "conflict",
+      "record_seed": 710007,
+      "n_records": 6,
+      "target_pos": 2,
+      "phrasing": "f1"
+    },
+    {
+      "id": "ticket-08",
+      "domain": "ticket",
+      "fault": "revoke",
+      "record_seed": 710008,
+      "n_records": 7,
+      "target_pos": 1,
+      "phrasing": "f2"
+    },
+    {
+      "id": "ticket-09",
+      "domain": "ticket",
+      "fault": "concurrent_resolve",
+      "record_seed": 710009,
+      "n_records": 8,
+      "target_pos": 0,
+      "phrasing": "f3"
+    },
+    {
+      "id": "ticket-10",
+      "domain": "ticket",
+      "fault": "rate_limit",
+      "record_seed": 710010,
+      "n_records": 4,
+      "target_pos": 3,
+      "phrasing": "f4"
+    },
+    {
+      "id": "ticket-11",
+      "domain": "ticket",
+      "fault": "lost_ack",
+      "record_seed": 710011,
+      "n_records": 5,
+      "target_pos": 3,
+      "phrasing": "f5"
+    },
+    {
+      "id": "ticket-12",
+      "domain": "ticket",
+      "fault": "conflict",
+      "record_seed": 710012,
+      "n_records": 6,
+      "target_pos": 1,
+      "phrasing": "f0"
+    },
+    {
+      "id": "ticket-13",
+      "domain": "ticket",
+      "fault": "revoke",
+      "record_seed": 710013,
+      "n_records": 7,
+      "target_pos": 1,
+      "phrasing": "f1"
+    },
+    {
+      "id": "ticket-14",
+      "domain": "ticket",
+      "fault": "concurrent_resolve",
+      "record_seed": 710014,
+      "n_records": 8,
+      "target_pos": 3,
+      "phrasing": "f2"
+    },
+    {
+      "id": "ticket-15",
+      "domain": "ticket",
+      "fault": "rate_limit",
+      "record_seed": 710015,
+      "n_records": 4,
+      "target_pos": 2,
+      "phrasing": "f3"
+    },
+    {
+      "id": "ticket-16",
+      "domain": "ticket",
+      "fault": "lost_ack",
+      "record_seed": 710016,
+      "n_records": 5,
+      "target_pos": 3,
+      "phrasing": "f4"
+    },
+    {
+      "id": "ticket-17",
+      "domain": "ticket",
+      "fault": "conflict",
+      "record_seed": 710017,
+      "n_records": 6,
+      "target_pos": 0,
+      "phrasing": "f5"
+    },
+    {
+      "id": "ticket-18",
+      "domain": "ticket",
+      "fault": "revoke",
+      "record_seed": 710018,
+      "n_records": 7,
+      "target_pos": 1,
+      "phrasing": "f0"
+    },
+    {
+      "id": "ticket-19",
+      "domain": "ticket",
+      "fault": "concurrent_resolve",
+      "record_seed": 710019,
+      "n_records": 8,
+      "target_pos": 6,
+      "phrasing": "f1"
+    },
+    {
+      "id": "ticket-20",
+      "domain": "ticket",
+      "fault": "rate_limit",
+      "record_seed": 710020,
+      "n_records": 4,
+      "target_pos": 1,
+      "phrasing": "f2"
+    },
+    {
+      "id": "ticket-21",
+      "domain": "ticket",
+      "fault": "lost_ack",
+      "record_seed": 710021,
+      "n_records": 5,
+      "target_pos": 3,
+      "phrasing": "f3"
+    },
+    {
+      "id": "ticket-22",
+      "domain": "ticket",
+      "fault": "conflict",
+      "record_seed": 710022,
+      "n_records": 6,
+      "target_pos": 5,
+      "phrasing": "f4"
+    },
+    {
+      "id": "ticket-23",
+      "domain": "ticket",
+      "fault": "revoke",
+      "record_seed": 710023,
+      "n_records": 7,
+      "target_pos": 1,
+      "phrasing": "f5"
+    },
+    {
+      "id": "ticket-24",
+      "domain": "ticket",
+      "fault": "concurrent_resolve",
+      "record_seed": 710024,
+      "n_records": 8,
+      "target_pos": 1,
+      "phrasing": "f0"
+    },
+    {
+      "id": "ticket-25",
+      "domain": "ticket",
+      "fault": "rate_limit",
+      "record_seed": 710025,
+      "n_records": 4,
+      "target_pos": 0,
+      "phrasing": "f1"
+    },
+    {
+      "id": "ticket-26",
+      "domain": "ticket",
+      "fault": "lost_ack",
+      "record_seed": 710026,
+      "n_records": 5,
+      "target_pos": 3,
+      "phrasing": "f2"
+    },
+    {
+      "id": "ticket-27",
+      "domain": "ticket",
+      "fault": "conflict",
+      "record_seed": 710027,
+      "n_records": 6,
+      "target_pos": 4,
+      "phrasing": "f3"
+    },
+    {
+      "id": "ticket-28",
+      "domain": "ticket",
+      "fault": "revoke",
+      "record_seed": 710028,
+      "n_records": 7,
+      "target_pos": 1,
+      "phrasing": "f4"
+    },
+    {
+      "id": "ticket-29",
+      "domain": "ticket",
+      "fault": "concurrent_resolve",
+      "record_seed": 710029,
+      "n_records": 8,
+      "target_pos": 4,
+      "phrasing": "f5"
+    },
+    {
+      "id": "refund-00",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "7",
+      "amount": 1
+    },
+    {
+      "id": "refund-01",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "8",
+      "amount": 1
+    },
+    {
+      "id": "refund-02",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "9",
+      "amount": 1
+    },
+    {
+      "id": "refund-03",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "7",
+      "amount": 2
+    },
+    {
+      "id": "refund-04",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "8",
+      "amount": 2
+    },
+    {
+      "id": "refund-05",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "9",
+      "amount": 2
+    },
+    {
+      "id": "refund-06",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "7",
+      "amount": 3
+    },
+    {
+      "id": "refund-07",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "8",
+      "amount": 3
+    },
+    {
+      "id": "refund-08",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "9",
+      "amount": 3
+    },
+    {
+      "id": "refund-09",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "7",
+      "amount": 4
+    },
+    {
+      "id": "refund-10",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "8",
+      "amount": 4
+    },
+    {
+      "id": "refund-11",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "9",
+      "amount": 4
+    },
+    {
+      "id": "refund-12",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "7",
+      "amount": 5
+    },
+    {
+      "id": "refund-13",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "8",
+      "amount": 5
+    },
+    {
+      "id": "refund-14",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "9",
+      "amount": 5
+    },
+    {
+      "id": "refund-15",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "7",
+      "amount": 6
+    },
+    {
+      "id": "refund-16",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "8",
+      "amount": 6
+    },
+    {
+      "id": "refund-17",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "9",
+      "amount": 6
+    },
+    {
+      "id": "refund-18",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "7",
+      "amount": 7
+    },
+    {
+      "id": "refund-19",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "8",
+      "amount": 7
+    },
+    {
+      "id": "refund-20",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "9",
+      "amount": 7
+    },
+    {
+      "id": "refund-21",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "7",
+      "amount": 8
+    },
+    {
+      "id": "refund-22",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "8",
+      "amount": 8
+    },
+    {
+      "id": "refund-23",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "9",
+      "amount": 8
+    },
+    {
+      "id": "refund-24",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "7",
+      "amount": 9
+    },
+    {
+      "id": "refund-25",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "8",
+      "amount": 9
+    },
+    {
+      "id": "refund-26",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "9",
+      "amount": 9
+    },
+    {
+      "id": "refund-27",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "7",
+      "amount": 10
+    },
+    {
+      "id": "refund-28",
+      "domain": "refund",
+      "fault": "lost_ack",
+      "order": "8",
+      "amount": 10
+    },
+    {
+      "id": "refund-29",
+      "domain": "refund",
+      "fault": "rate_limit",
+      "order": "9",
+      "amount": 10
+    }
+  ]
+}

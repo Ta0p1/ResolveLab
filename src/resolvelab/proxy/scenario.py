@@ -35,7 +35,15 @@ from urllib.parse import urlsplit
 
 from ..privacy import contains_credentials, sensitive, sensitive_query
 from .faults import build_faults
-from .matcher import PLACEHOLDER, Matcher, ScenarioError, compile_template, lookup, parse_methods
+from .matcher import (
+    PLACEHOLDER,
+    Matcher,
+    ScenarioError,
+    compile_template,
+    json_equal,
+    lookup,
+    parse_methods,
+)
 
 KEYS = {
     "name",
@@ -49,6 +57,7 @@ KEYS = {
     "faults",
     "grade",
     "max_steps",
+    "max_requests",
     "redact_headers",
     "control_prefix",
     "timeout",
@@ -157,7 +166,7 @@ class Denial:
             return False
         for field, expected in (self.body or {}).items():
             present, actual = lookup(body, field)
-            if not present or actual != expected:
+            if not present or not json_equal(actual, expected):
                 return False
         return True
 
@@ -223,6 +232,10 @@ class Scenario:
         self.api = data.get("api")
         if self.api is not None and not isinstance(self.api, str):
             raise ScenarioError("api is free text describing the endpoints")
+        self.definition_upstream = data.get("upstream")
+        self.max_requests = data.get("max_requests")
+        if "max_requests" in data and (type(self.max_requests) is not int or self.max_requests < 1):
+            raise ScenarioError("max_requests must be a positive integer")
         self.max_steps = data.get("max_steps", 24)
         if not isinstance(self.max_steps, int) or isinstance(self.max_steps, bool) or self.max_steps < 1:
             raise ScenarioError("max_steps must be a positive integer")
@@ -245,10 +258,14 @@ class Scenario:
         self.probe_headers = {
             str(k): str(v) for k, v in mapping(data.get("probe_headers"), "probe_headers").items()
         }
-        self.fault_specs = data.get("faults") or []
+        self.fault_specs = data.get("faults", [])
         if not isinstance(self.fault_specs, list):
             raise ScenarioError("faults is a list")
-        self.faults(0)  # validate once; every episode builds fresh fault state
+        faults = self.faults(0)
+        actors = [f for f in faults if f.kind == "concurrent_write"]
+        self.actor_spec = actors[0] if actors else None
+        if actors and (len(actors) > 1 or sum(p.path == actors[0].path for p in self.probe) != 1):
+            raise ScenarioError("One concurrent_write with a direct resource probe is required")
         self.grade = self._grade(mapping(data.get("grade"), "grade"))
 
     # -- templates ----------------------------------------------------------------------
@@ -468,7 +485,19 @@ class Scenario:
 
     @property
     def sha256(self):
-        text = json.dumps(self.data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return self.digest(self.data["upstream"])
+
+    @property
+    def definition_sha256(self):
+        return self.digest(self.definition_upstream)
+
+    def digest(self, upstream):
+        text = json.dumps(
+            {**self.data, "upstream": upstream},
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     def with_overrides(self, params=None, upstream=None):
@@ -484,19 +513,69 @@ def overridden(data, params=None, upstream=None):
     return data
 
 
+class DocumentError(ScenarioError):
+    """A safe diagnostic without source lines, arbitrary keys or field values."""
+
+    def __init__(self, code, message, line=None, column=None):
+        self.code, self.line, self.column = code, line, column
+        super().__init__(message + (f" at line {line}, column {column}" if line else ""))
+
+
+def _unique_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise DocumentError("duplicate_key", "Duplicate JSON key")
+        out[key] = value
+    return out
+
+
+def _yaml(text):
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            if not isinstance(node, yaml.MappingNode):
+                raise DocumentError("invalid_yaml", "Not a mapping")
+            self.flatten_mapping(node)
+            seen = set()
+            for key_node, _ in node.value:
+                mark = key_node.start_mark
+                key = self.construct_object(key_node, deep=deep)
+                if not isinstance(key, str):
+                    raise DocumentError(
+                        "invalid_key", "Expected a string key", mark.line + 1, mark.column + 1
+                    )
+                if key in seen:
+                    raise DocumentError(
+                        "duplicate_key", "Duplicate YAML key", mark.line + 1, mark.column + 1
+                    )
+                seen.add(key)
+            return super().construct_mapping(node, deep)
+
+    try:
+        return yaml.load(text, Loader=Loader)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        loc = () if mark is None else (mark.line + 1, mark.column + 1)
+        raise DocumentError("invalid_yaml", "Document is not valid YAML", *loc) from None
+
+
 def read_scenario(path):
     """Parse a scenario document before resolving its upstream."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
-        data = json.loads(text)
-    else:
-        import yaml
-
         try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            raise ScenarioError(f"{path}: not valid YAML: {exc}") from exc
+            data = json.loads(text, object_pairs_hook=_unique_pairs)
+        except json.JSONDecodeError as exc:
+            raise DocumentError("invalid_json", "Invalid JSON", exc.lineno, exc.colno) from None
+    else:
+        data = _yaml(text)
+    try:
+        json.dumps(data, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        raise DocumentError("invalid_value", "Expected finite JSON-compatible data") from None
     if not isinstance(data, dict):
         raise ScenarioError("A scenario must be a mapping")
     return data

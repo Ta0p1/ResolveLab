@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0 — 2026-12-19
+
+- Add an optional PostgreSQL commerce sandbox, worker crash and row contention
+  checks, business authorization rules and receipt verification.
+- Add multi-fault commerce templates and offline comparison of recorded actions
+  against in-memory and database-backed services.
+- Add offline validation and serial, isolated suites with per-case and suite deadlines, repeatable
+  IDs, JSON checkpoints, JUnit, and distinct invalid, failed and skipped results.
+- Track per-rule fault coverage, required injections, stable definitions and business outcomes.
+  Existing rules default to optional. New refund templates require a lost acknowledgement.
+- Add a business request budget and model support for the disposable refund shop.
+- Record concurrent operator effects separately in CaseDesk, and audit all 1,920 published traces.
+  Grade v2 revision 2 requires fresh reads after an external change.
+- Add installed-agent examples, stratified CI, an opt-in, budgeted GPT pilot and
+  metered paired evaluations for OpenAI and DeepSeek. Keep raw traces private.
+- Run historical parity checks in parallel with deterministic report ordering.
+
+### Compatibility fixes since 0.6.0
+
+- Reject duplicate YAML and JSON keys before running a scenario, including ambiguous YAML merges.
+  Rerun affected scenarios from their original source. Parsed logs cannot recover overwritten rules.
+- Proxy v2 revision 1 distinguishes booleans from numbers in nested assertions, changes, denials
+  and request predicates. Regrading an older log under this revision may change its outcome.
+  Logs and verdicts record the grader revision when known.
+
 ## 0.6.0 — 2026-12-18
 
 ### Release

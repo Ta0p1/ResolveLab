@@ -6,9 +6,9 @@ import sys
 from functools import partial
 from pathlib import Path
 
-from .proxy import ScenarioError, UpstreamRefused
 from .reporting import add_outputs, checked_paths, emit
 from .testing import REFUND, evaluate
+from .validation import REFUNDS, DocumentError, compile_case, invalid, warnings
 
 POLICIES = ("verify", "same-key", "new-key", "unverified")
 
@@ -41,17 +41,22 @@ def load_agent(spec):
     return agent
 
 
-def diagnostic(exc):
-    """Keep arbitrary exception text, URLs and tracebacks out of CI artifacts."""
-    if isinstance(exc, UpstreamRefused):
-        return "Upstream refused. Check the test host and allow_hosts"
-    if isinstance(exc, ScenarioError):
-        return "Invalid scenario. Check the YAML, required fields and grading rules"
-    if isinstance(exc, FileNotFoundError):
-        return "File not found. Check the scenario path"
-    if isinstance(exc, (ImportError, AttributeError)):
-        return "Cannot load or run the agent. Check module:function and its dependencies"
-    return f"{type(exc).__name__} while running scenario"
+def model_policy(case, model, options):
+    from .providers import make_provider, parse_spec
+    from .proxy.agent import ModelAgent
+    from .proxy.cli import pairs
+
+    if parse_spec(model)[0] in {"teacher", "hf"}:
+        raise DocumentError("unsupported_model", "Use a provider supporting the HTTP action schema")
+    provider, _ = make_provider(model, pairs(options, "--option"))
+    agent = ModelAgent(provider, case.max_steps, redact=case.redact)
+
+    def run(client, task):
+        agent(client, task, case.api)
+        if agent.error == "inference_error":
+            raise DocumentError("inference_error", "Model request failed")
+
+    return run, agent
 
 
 def main(argv=None):
@@ -70,6 +75,14 @@ def main(argv=None):
         group.add_argument(
             "--agent", metavar="MODULE:FUNCTION", help="Import a trusted agent(client, task)"
         )
+        group.add_argument("--model", help="Explicit model provider for the disposable refund shop")
+        sub.add_argument("--option", action="append", default=[], metavar="KEY=VALUE")
+        sub.add_argument(
+            "--reset",
+            metavar="MODULE:FUNCTION",
+            help="Reset and verify an external test service before running",
+        )
+        sub.add_argument("--strict", action="store_true")
         sub.add_argument("--seed", type=int, default=0)
         sub.add_argument("--log", type=Path, help="Optional private replay log (contains payloads)")
         add_outputs(sub)
@@ -87,22 +100,57 @@ def main(argv=None):
 
     checked_paths(parser, args.scenario, args.output, args.junit, args.log)
     try:
-        agent = load_agent(args.agent) if args.agent else partial(refund_agent, policy=args.policy)
-        verdict = evaluate(
-            args.scenario, agent, seed=args.seed, log_path=args.log, sandbox_only=not args.agent
-        )
+        case = compile_case(args.scenario, strict=args.strict)
+        if not args.agent and case.definition_upstream != REFUNDS:
+            raise DocumentError("external_agent_required", "Supply --agent for an external sandbox")
+        if args.reset and case.definition_upstream != REFUNDS:
+            if load_agent(args.reset)(case.upstream) is not True:
+                raise DocumentError("reset_failed", "External sandbox reset was not verified")
+        driver = None
+        if args.model:
+            agent, driver = model_policy(case, args.model, args.option)
+        else:
+            if args.option:
+                raise DocumentError("unused_options", "--option needs --model")
+            agent = load_agent(args.agent) if args.agent else partial(refund_agent, policy=args.policy)
+        try:
+            verdict = evaluate(
+                case, agent, seed=args.seed, log_path=args.log, sandbox_only=not args.agent
+            )
+        finally:
+            if driver and hasattr(getattr(driver.provider, "client", None), "close"):
+                driver.provider.client.close()
         failed = [c["rule"] for c in verdict["checks"] if c["passed"] is False]
         result = {
             "name": verdict["scenario"],
             "seed": args.seed,
             "grader": verdict["grader"],
+            "grader_revision": verdict["grader_revision"],
             "gate": "PASS" if verdict["passed"] else "FAIL",
             "reason": verdict["failure_category"] or "all checks passed",
             "failed_rules": failed,
             "faults": verdict["faults"],
+            "warnings": warnings(case),
+            **({"model_error": driver.error, "steps": len(driver.decisions)} if driver else {}),
+            "evidence": {
+                c["rule"]: {
+                    key: c[key]
+                    for key in ("last_commit_seq", "reads_after", "redundant", "accepted_seqs")
+                    if key in c
+                }
+                for c in verdict["checks"]
+                if c["passed"] is False
+            },
             **{
                 k: verdict[k]
                 for k in (
+                    "definition_sha256",
+                    "scenario_sha256",
+                    "business_passed",
+                    "missing_required",
+                    "coverage",
+                    "requests",
+                    "false_success",
                     "accepted_writes",
                     "distinct_operations",
                     "confirmed_commits",
@@ -113,7 +161,7 @@ def main(argv=None):
             },
         }
     except Exception as exc:
-        result = {"name": "scenario", "gate": "INVALID", "reason": diagnostic(exc)}
+        result = {"name": "scenario", **invalid(exc)}
     try:
         return emit(result, output=args.output, junit=args.junit, as_json=args.json)
     except OSError as exc:

@@ -46,6 +46,12 @@ def summary(verdict, out=None):
         f"accepted_writes={verdict['accepted_writes']}, operations={verdict['distinct_operations']}, faults={json.dumps(verdict['faults'])}",
         file=out,
     )
+    for item in verdict.get("coverage", []):
+        if item["required"] or item["injected"]:
+            print(
+                f"  fault {item['id']} injected at {item['injected']} required={item['required']}",
+                file=out,
+            )
     for check in verdict["checks"]:
         mark = {True: "ok", False: "FAIL", None: "skip"}[check["passed"]]
         detail = ""
@@ -86,7 +92,7 @@ def command_run(args):
     if provider_name in ("teacher", "hf"):
         raise SystemExit(
             f"{provider_name} is CaseDesk-specific (a scripted runbook or its constrained decoder); "
-            "use an ollama:, openai: or anthropic: model, or serve the proxy to your own agent"
+            "use an ollama:, openai:, deepseek: or anthropic: model, or serve the proxy to your own agent"
         )
     scenario = scenario_of(args)
     provider, arm = make_provider(args.model, pairs(args.option, "--option"))
@@ -172,6 +178,10 @@ def command_grade(args):
             header = Scenario(records[0]["scenario"])
             scenario = load_scenario(args.scenario, params=header.params, upstream=header.upstream)
         verdict = grade(records, scenario)
+        verdict.update(
+            recorded_grader=records[0].get("grader"),
+            recorded_grader_revision=records[0].get("grader_revision"),
+        )
     except (ScenarioError, ValueError, OSError, KeyError, TypeError) as exc:
         print(f"Invalid evidence: {exc}", file=sys.stderr)
         return 2

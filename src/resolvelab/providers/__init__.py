@@ -4,6 +4,7 @@
     hf:Qwen/Qwen3-0.6B             local Transformers + the study's constrained decoder (GPU)
     ollama:qwen3:4b                local Ollama, the study's JSON Schema as ``format``
     openai:<model>                 any OpenAI-compatible server (set base_url=...)
+    deepseek:deepseek-flash        DeepSeek Chat Completions with JSON output
     anthropic:claude-opus-5-5      Claude through the Anthropic SDK
 
 Options are ``key=value`` strings passed to the provider (for example ``base_url=...``,
@@ -22,7 +23,7 @@ from ..packaged import benchmark_file
 from ..training import file_hash
 
 STUDY = benchmark_file("casedesk-v2-study.json")
-PROVIDERS = ("teacher", "hf", "ollama", "openai", "anthropic")
+PROVIDERS = ("teacher", "hf", "ollama", "openai", "deepseek", "anthropic")
 MAX_TOOLS = 24
 
 
@@ -116,6 +117,10 @@ def make_provider(spec, options=None):
         from .openai_compat import OpenAICompatibleProvider
 
         instance = OpenAICompatibleProvider(model, **options)
+    elif provider == "deepseek":
+        from .openai_compat import deepseek_provider
+
+        instance = deepseek_provider(model, options)
     else:
         from .anthropic import AnthropicProvider
 

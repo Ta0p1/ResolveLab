@@ -137,6 +137,56 @@ def test_openai_compatible_sends_the_key_from_the_named_variable(monkeypatch):
     provider.client.close()
 
 
+@pytest.mark.parametrize("model", ["deepseek-flash", "deepseek-v4-pro"])
+def test_deepseek_uses_its_own_endpoint_key_and_json_mode(monkeypatch, model):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://other-server.invalid")
+    monkeypatch.setenv("OPENAI_API_KEY", "other-key")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "private-canary")
+    replies = iter(teacher_texts())
+    requests = []
+
+    def send(self, request, **kwargs):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "model": model,
+                "choices": [{"message": {"content": next(replies)}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 900, "completion_tokens": 25, "prompt_cache_hit_tokens": 512},
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    provider, arm = make_provider(f"deepseek:{model}", {"max_output": "256"})
+    with provider.client:
+        action, usage, _ = provider.next([{"role": "user", "content": "Return a JSON action."}])
+    assert action.name == "list_tickets" and usage["schema_valid"]
+    assert usage["cache_read_input_tokens"] == 512
+    assert len(requests) == 1
+    assert requests[0].url == "https://api.deepseek.com/chat/completions"
+    assert requests[0].headers["authorization"] == "Bearer private-canary"
+    body = json.loads(requests[0].content)
+    assert body["model"] == model and body["max_tokens"] == 256
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["thinking"] == {"type": "disabled"}
+    assert provider.metadata["provider"] == arm["provider"] == "deepseek"
+    assert not provider.metadata["strict"]
+    assert "private-canary" not in json.dumps([arm, provider.metadata, body, usage])
+
+
+def test_deepseek_requires_its_key_and_refuses_endpoint_or_credential_overrides(monkeypatch):
+    spec = "deepseek:deepseek-flash"
+    monkeypatch.setenv("OPENAI_API_KEY", "other-key")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="DEEPSEEK_API_KEY"):
+        make_provider(spec)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "private-canary")
+    for option in ("base_url", "api_key_env", "api_key", "extra", "client"):
+        with pytest.raises(ValueError, match="Unsupported DeepSeek options"):
+            make_provider(spec, {option: "disallowed"})
+
+
 @pytest.mark.parametrize("options", [{"temperature": "none"}, {"token_field": "max_completion_tokens"}])
 def test_openai_compatible_sampling_and_token_options(options):
     requests = []

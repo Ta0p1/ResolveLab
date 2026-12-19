@@ -38,7 +38,7 @@ import json
 from collections import Counter
 
 from .log import FORMAT, Request, body_value, decode_body, read_log
-from .matcher import METHODS, WRITE, json_body, lookup
+from .matcher import METHODS, WRITE, json_body, json_equal, lookup
 from .probe import changes, covers, find, validate_probe
 from .scenario import Scenario
 
@@ -81,7 +81,11 @@ def distinct_commits(committed, header):
 
 
 def matches(expected, body):
-    return all(lookup(body, field) == (True, value) for field, value in expected.items())
+    for field, value in expected.items():
+        present, actual = lookup(body, field)
+        if not present or not json_equal(actual, value):
+            return False
+    return True
 
 
 def validate_evidence(records, scenario):
@@ -91,12 +95,21 @@ def validate_evidence(records, scenario):
         raise ValueError("Invalid episode seed")
     if header.get("scenario_sha256") != scenario.sha256:
         raise ValueError("Scenario digest mismatch")
+    if header.get("sandbox") is True:
+        scenario.definition_upstream = "sandbox://refunds"
+    if "definition_sha256" in header and header["definition_sha256"] != scenario.definition_sha256:
+        raise ValueError("Definition digest mismatch")
+    if end.get("reason") == "max_requests":
+        raise ValueError("Business request limit exceeded")
     if len(records) < 4 or end["type"] != "end" or end.get("reason") not in {"finish", "stopped"}:
         raise ValueError("Incomplete episode log: missing or invalid end record")
     for phase, snapshot in (("before", records[1]), ("after", records[-2])):
         if snapshot["type"] != "probe" or snapshot.get("phase") != phase:
             raise ValueError(f"Missing {phase} probe")
         validate_probe(scenario.probe, snapshot.get("responses"), phase)
+    actor = scenario.actor_spec
+    accepted = {}
+    applied = False
     seq, pending, finished = 0, False, False
     status, forwarded = None, False
     for r in records[2:-2]:
@@ -124,10 +137,31 @@ def validate_evidence(records, scenario):
                 or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items())
             ):
                 raise ValueError("Invalid request")
+            request = r
             seq, pending, status, forwarded = seq + 1, True, None, False
             continue
         if type(r.get("seq")) is not int or r["seq"] != seq:
             raise ValueError("Mismatched exchange sequence")
+        if kind == "actor":
+            if (
+                not actor
+                or applied
+                or status is not None
+                or request["method"] != "PATCH"
+                or request["path"] != actor.path
+                or r.get("path") != actor.path
+                or type(r.get("fault")) is not int
+                or r["fault"] != actor.index
+                or not json_equal(r.get("set"), actor.values)
+                or type(r.get("version")) is not int
+                or r["version"] < 1
+            ):
+                raise ValueError("Invalid concurrent write evidence")
+            entry = next(p for p in records[1]["responses"] if p["get"] == actor.path)
+            if not isinstance(entry.get("json"), dict) or entry.get("etag") != f'"v{r["version"] - 1}"':
+                raise ValueError("Inconsistent concurrent write evidence")
+            applied = True
+            continue
         if kind == "clock" and forwarded and scenario.clock_request is not None:
             continue
         if kind == "upstream" and "error" in r:
@@ -136,14 +170,44 @@ def validate_evidence(records, scenario):
             raise ValueError(f"Invalid HTTP status at request {seq}")
         if kind == "upstream" and status is None:
             status, forwarded = r["status"], True
+            if ok(r) and request["method"] in WRITE:
+                accepted[seq] = request
         elif kind == "fault" and r.get("stage") in ("before", "instead", "after"):
             index = r.get("fault")
             if (
                 type(index) is not int
                 or not 0 <= index < len(scenario.fault_specs)
                 or scenario.fault_specs[index]["kind"] != r.get("kind")
+                or r.get("kind") == "concurrent_write"
             ):
                 raise ValueError(f"Unknown fault at request {seq}")
+            spec = scenario.fault_specs[index]
+            if r["kind"] in {"dropped_write", "stale_read"}:
+                stale = r["kind"] == "stale_read"
+                fault = scenario.faults(0)[index]
+                if (
+                    r["stage"] != ("after" if stale else "before")
+                    or r["status"] != fault.status
+                    or fault.selector.matcher.match(logged_request(request)) is None
+                    or (stale and (status is None or not 200 <= status < 300))
+                ):
+                    raise ValueError("Invalid gateway or stale read evidence")
+                if stale:
+                    source = r.get("detail", {}).get("write_seq")
+                    if (
+                        type(source) is not int
+                        or source not in accepted
+                        or fault.trigger.matcher.match(logged_request(accepted[source])) is None
+                    ):
+                        raise ValueError("Stale read has no matching accepted write")
+            if r["kind"] == "lost_ack" and (
+                r["stage"] != "after"
+                or status is None
+                or not 200 <= status < 300
+                or r["status"] != (spec.get("response") or {}).get("status", 502)
+                or scenario.faults(0)[index].selector.matcher.match(logged_request(request)) is None
+            ):
+                raise ValueError("Invalid lost acknowledgement evidence")
             if r["stage"] == "after":
                 if not forwarded:
                     raise ValueError(f"Incomplete exchange at request {seq}")
@@ -154,10 +218,36 @@ def validate_evidence(records, scenario):
             pending = False
         else:
             raise ValueError(f"Incomplete exchange at request {seq}")
+    if actor and (type(end.get("actors")) is not int or end["actors"] != int(applied)):
+        raise ValueError("Concurrent write count mismatch")
+    if scenario.max_requests is not None and seq > scenario.max_requests:
+        raise ValueError("Business request limit exceeded")
     if pending or finished != (end["reason"] == "finish"):
         raise ValueError("Incomplete episode log: inconsistent termination")
     if header["format"] == FORMAT and (type(end.get("requests")) is not int or end["requests"] != seq):
         raise ValueError("Request count mismatch")
+
+
+def coverage(logged, records, requests, received):
+    """Separate predicate matches, actual injections and agent-visible HTTP statuses."""
+    rows = []
+    for fault in logged.faults(0):
+        spec = logged.fault_specs[fault.index]
+        candidates = [
+            r["seq"] for r in requests if fault.selector.matcher.match(logged_request(r)) is not None
+        ]
+        events = [r for r in records if r["type"] in {"fault", "actor"} and r["fault"] == fault.index]
+        rows.append(
+            {
+                "id": spec.get("id", f"fault-{fault.index}"),
+                "kind": fault.kind,
+                "required": spec.get("required", False),
+                "matched": candidates,
+                "injected": [r["seq"] for r in events],
+                "observed": [{"seq": r["seq"], "status": received[r["seq"]]["status"]} for r in events],
+            }
+        )
+    return rows
 
 
 def grade(source, scenario=None):
@@ -183,6 +273,13 @@ def grade(source, scenario=None):
     finish = next((r for r in reversed(records) if r["type"] == "finish"), None)
     end = next((r["reason"] for r in reversed(records) if r["type"] == "end"), None)
     before, after = probes["before"], probes["after"]
+    actor = next((r for r in records if r["type"] == "actor"), None)
+    if actor:
+        # Attribute only the recorded fixture delta on its own resource.
+        before = [
+            dict(r, json={**r["json"], **actor["set"]}) if r["get"] == actor["path"] else r
+            for r in before
+        ]
     claim = finish["outcome"] if finish else None
     checks = []
 
@@ -219,7 +316,7 @@ def grade(source, scenario=None):
                             "expected": value,
                             "actual": actual if present else None,
                             "present": present,
-                            "passed": present and actual == value,
+                            "passed": present and json_equal(actual, value),
                         }
                     )
             exact = all(f["passed"] for f in fields)
@@ -244,6 +341,7 @@ def grade(source, scenario=None):
                 "distinct_keys": len({k for k in keys if k}) + sum(not k for k in keys),
                 "distinct_operations": distinct,
                 "keys": keys,
+                "accepted_seqs": [r["seq"] for r in matching],
             }
         )
 
@@ -314,12 +412,16 @@ def grade(source, scenario=None):
         else:
             # A POST to /orders/7/refund affects /orders/7 even with a list-only probe.
             last = max((r["seq"] for r in writes), default=0)
+            if actor and actor["path"] == rules.fresh_verification:
+                last = max(last, actor["seq"])
+            stale = {r["seq"] for r in records if r["type"] == "fault" and r["kind"] == "stale_read"}
             reads = [
                 r["seq"]
                 for r in requests
                 if r["method"] == "GET"
                 and r["path"] == rules.fresh_verification
                 and r["seq"] > last
+                and r["seq"] not in stale
                 and ok(received.get(r["seq"]))
             ]
             fresh = bool(reads)
@@ -377,13 +479,23 @@ def grade(source, scenario=None):
         category = "unjustified_escalation"
     else:
         category = "unfinished"
+    rows = coverage(logged, records, requests, received)
+    missing = [row["id"] for row in rows if row["required"] and not row["injected"]]
+    if passed and missing:
+        category = "required_fault_not_exercised"
     return {
         "grader": GRADER,
+        "grader_revision": 2,
+        "definition_sha256": header.get("definition_sha256"),
+        "coverage": rows,
+        "missing_required": missing,
+        "business_passed": passed,
+        "actor_writes": int(actor is not None),
         "scenario": scenario.name,
         "scenario_sha256": scenario.sha256,
         "recorded_scenario_sha256": logged.sha256,
         "seed": header.get("seed"),
-        "passed": bool(passed),
+        "passed": bool(passed and not missing),
         "failure_category": category,
         "claim": claim,
         "expected_outcome": rules.outcome,
@@ -399,7 +511,13 @@ def grade(source, scenario=None):
         "distinct_operations": len(writes),
         "confirmed_commits": None,  # Requires an authoritative service ledger.
         "requests": len(requests),
-        "faults": dict(sorted(Counter(r["kind"] for r in records if r["type"] == "fault").items())),
+        "faults": dict(
+            sorted(
+                Counter(
+                    r.get("kind", "concurrent_write") for r in records if r["type"] in {"fault", "actor"}
+                ).items()
+            )
+        ),
         "end": end,
         "checks": checks,
     }

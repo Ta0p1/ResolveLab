@@ -15,13 +15,17 @@ from .. import __version__
 from .engine import Proxy
 from .grading import GRADER, grade
 from .log import FORMAT, REDACTED, EpisodeLog, Request, decode_body, read_log
+from .matcher import json_equal
 from .probe import take, validate_probe
 from .scenario import Scenario
 from .server import ProxyServer
 
 
 class Episode:
-    def __init__(self, scenario, *, seed=0, log_path=None, transport=None):
+    def __init__(self, scenario, *, seed=0, log_path=None, transport=None, actor=None):
+        if scenario.actor_spec and not callable(actor):
+            raise ValueError("A concurrent_write needs a trusted fixture writer")
+        self.actor = actor
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise ValueError("seed must be an integer")
         self.scenario, self.seed = scenario, seed
@@ -45,6 +49,9 @@ class Episode:
                     "scenario_sha256": self.scenario.sha256,
                     "seed": self.seed,
                     "grader": GRADER,
+                    "grader_revision": 2,
+                    "definition_sha256": self.scenario.definition_sha256,
+                    "sandbox": self.scenario.definition_upstream == "sandbox://refunds",
                     "resolvelab": __version__,
                 }
             )
@@ -58,6 +65,7 @@ class Episode:
             validate_probe(self.scenario.probe, before, "before")
             self.log.write({"type": "probe", "phase": "before", "responses": before})
             self.proxy = Proxy(self.scenario, self.seed, self.log, self.client)
+            self.proxy.actor = self.actor
         except BaseException:
             self.ended = True
             self.close()
@@ -78,9 +86,16 @@ class Episode:
             with self.proxy.lock:
                 self.proxy.finished.set()
                 reason = reason or ("finish" if self.proxy.claim else "stopped")
+                if self.proxy.exhausted:
+                    reason = "max_requests"
                 after = take(self.scenario, self.probe_client)
                 self.log.write({"type": "probe", "phase": "after", "responses": after})
-                self.log.write({"type": "end", "reason": reason, "requests": self.proxy.seq})
+                end = {"type": "end", "reason": reason, "requests": self.proxy.seq}
+                if self.scenario.actor_spec:
+                    end["actors"] = sum(
+                        f.done for f in self.proxy.faults if f.kind == "concurrent_write"
+                    )
+                self.log.write(end)
         finally:
             self.close()
 
@@ -124,7 +139,14 @@ def run_episode(scenario, agent, *, seed=0, log_path=None, transport=None):
     try:
         with ProxyServer(episode.proxy) as server:
             with AgentClient(server.url, scenario.control_prefix) as client:
-                agent(client, scenario.task)
+                try:
+                    agent(client, scenario.task)
+                except Exception as exc:
+                    if episode.proxy.exhausted:
+                        raise ValueError("Business request limit exceeded") from exc
+                    raise
+                if episode.proxy.exhausted:
+                    raise ValueError("Business request limit exceeded")
     except BaseException:
         reason = "error"
         raise
@@ -152,7 +174,7 @@ def serve(scenario, *, seed=0, log_path=None, host="127.0.0.1", port=0, ready=No
     return episode
 
 
-def replay(source, *, upstream=None, headers=None, transport=None):
+def replay(source, *, upstream=None, headers=None, transport=None, actor=None):
     """Re-send a logged episode's requests, waits and claim through a fresh proxy.
 
     The service has to start from the state the log started from. Every record except the
@@ -166,8 +188,10 @@ def replay(source, *, upstream=None, headers=None, transport=None):
     scenario = Scenario(header["scenario"])
     if upstream:
         scenario = scenario.with_overrides(upstream=upstream)
+    if header.get("sandbox") is True:
+        scenario.definition_upstream = "sandbox://refunds"
     supplied = {k.lower(): v for k, v in (headers or {}).items()}
-    episode = Episode(scenario, seed=header["seed"], transport=transport).start()
+    episode = Episode(scenario, seed=header["seed"], transport=transport, actor=actor).start()
     end = None
     try:
         for record in records[1:]:
@@ -206,7 +230,7 @@ def replay(source, *, upstream=None, headers=None, transport=None):
     mismatches = [
         {"index": i, "logged": a, "replayed": b}
         for i, (a, b) in enumerate(zip(logged, replayed))
-        if a != b
+        if not json_equal(a, b)
     ]
     if len(logged) != len(replayed):
         mismatches.append(
