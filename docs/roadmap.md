@@ -102,14 +102,18 @@ The [live study](relay.md) adds model-generated sender decisions and notes,
 same-model continuation controls, two key lifetimes, five independent executor switches,
 irrecoverable partitions, stale lease holders and partial multi-site releases.
 
-- Test an intent-specific status query with authoritative time and a warehouse
-  receipt lookup. Count unnecessary referrals and unfinished claims alongside
-  duplicate effects and authorization violations.
-- Replicate on new families with more takeover times, independently sampled notes
-  and multiple paired repeats. Vary the authority clock offset separately from
-  the business domain.
-- Measure concurrent writers under real network isolation on multiple hosts.
-  The current experiment controls ordering over loopback.
+The [multi-host study](continuity.md) crosses three independently generated
+source draws with two interfaces and three message formats. It reads the
+authority clock and per-intent ledger and recovers warehouse receipts. Eight
+additional task families compare one and two ownership transfers.
+
+- Split time, deduplication disclosure, intent lookup and receipt lookup into
+  independent treatments. Vary clock offsets separately from the domain.
+- Vary when the second takeover occurs and test a different second receiver.
+  Hold the same first decision fixed across both branches.
+- Move beyond the current two virtual hosts to concurrent writers on separate
+  physical machines. Inject link outages during active recovery and exercise
+  persistent storage across whole-host restarts.
 - Verify the outcome after human review. The experiment currently ends at a
   recorded review ticket.
 

@@ -317,7 +317,9 @@ other APIs ([roadmap](docs/roadmap.md)):
 - **0.8 in development** — run the [fixed-prefix pilot](docs/handoff.md) or the
   [live sender and receiver study](docs/relay.md) from a checkout. Compare five
   executor protections under delayed writes, partitioned services, clock skew
-  and interrupted inventory compensation. Offline controls need no credentials.
+  and interrupted inventory compensation. The [multi-host study](docs/continuity.md)
+  compares free text, structured handoffs and history over three repeated draws.
+  Offline controls need no credentials.
 
 ## Scope and limits
 

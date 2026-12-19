@@ -6,6 +6,9 @@ receives the outcome of an actual local service call and writes the handoff.
 A second session acts on that note. Any remaining model decisions are produced
 against the current branch's tool feedback.
 
+For three repeated draws, alternative handoff formats and separate service
+hosts see the [continuity study](continuity.md).
+
 ## Observations from 19 December 2026
 
 The first sender prompt said the task was approved without showing an approval
