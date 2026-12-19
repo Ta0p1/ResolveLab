@@ -19,7 +19,7 @@ uses those files throughout that run.
 
 ## Preflight
 
-From a clean checkout on Python 3.11+, replace `0.6.0` in these examples with the
+From a clean checkout on Python 3.11+, replace `0.7.0` in these examples with the
 version being released. Keep the version pin in the [Actions example](../examples/github-actions.yml)
 on a published release until production verification passes.
 
@@ -32,8 +32,8 @@ python scripts/check_pairs.py
 python scripts/check_proxy_parity.py --output runs/parity.json
 python -m build --outdir .local/release-dist
 python -m twine check --strict .local/release-dist/*
-python scripts/check_distribution.py .local/release-dist --tag v0.6.0
-python scripts/smoke_wheel.py .local/release-dist/resolvelab-0.6.0-py3-none-any.whl
+python scripts/check_distribution.py .local/release-dist --tag v0.7.0
+python scripts/smoke_wheel.py .local/release-dist/resolvelab-0.7.0-py3-none-any.whl
 ```
 
 Choose an empty distribution directory. The smoke test creates a disposable virtual
