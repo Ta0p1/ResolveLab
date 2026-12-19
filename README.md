@@ -314,8 +314,9 @@ other APIs ([roadmap](docs/roadmap.md)):
 - **0.7** adds strict suites, evidence for each injected fault and a separate
   concurrent operator. All 1,920 published CaseDesk replays agree on pass and primary
   failure category. This measures grader agreement on recorded actions.
-- **Planned for 0.8** — handoffs between agents, late commits and compensation across
-  independently persisted services. See the [roadmap](docs/roadmap.md).
+- **0.8 in development** — [reproduce a handoff](docs/handoff.md) between a failed
+  executor and a receiver. Test late payment commits and stock release in separate
+  processes. The pilot runs from a checkout and has offline controls.
 
 ## Scope and limits
 

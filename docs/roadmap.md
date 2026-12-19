@@ -94,11 +94,16 @@ registration, lock and audit rules above.
 
 ### 0.8 — Recovery across agent handoffs and service boundaries
 
-- Separate the executor journal and payment service into independent processes and
-  transactions. Test what happens when the first writer settles after takeover.
-- Compare continuation in context, text handoffs, structured handoffs and fresh
-  reconciliation under matched histories. Grade both omissions and duplicate effects.
-- Exercise compensation after partial execution, preserving unrelated operations.
+The [source pilot](handoff.md) separates the executor, payments and inventory,
+restarts after interrupted writes and compares four ways to continue a fixed history.
+Its independent audit checks final effects, authorization and the evidence for completion.
+
+- Freeze a new set of unseen families before testing live sender/receiver pairs.
+  Include uninterrupted controls, varied takeover timing and concurrent old writers.
+- Cross key lifetime and durable business deduplication independently of the handoff.
+  Include unobservable results and cases where a documented escalation is correct.
+- Extend the stock restart drill to partial batches of holds across multiple warehouses.
+  Verify that unrelated stock and payment effects survive each recovery.
 
 ### Further integration work
 
