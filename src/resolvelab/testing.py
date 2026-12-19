@@ -4,31 +4,33 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .proxy import Scenario, run_episode
-from .proxy.scenario import read_scenario
 from .refunds import ShopServer
+from .validation import REFUNDS, compile_case
 
 REFUND = Path(__file__).with_name("fixtures") / "refund.yaml"
 
 
 @contextmanager
-def resolve(scenario, *, sandbox_only=False):
-    data = scenario.data if isinstance(scenario, Scenario) else read_scenario(scenario)
-    if data.get("upstream") == "sandbox://refunds":
+def resolve(scenario, *, sandbox_only=False, strict=False):
+    case = compile_case(scenario, strict=strict)
+    if case.definition_upstream == REFUNDS:
         with ShopServer() as server:
-            yield Scenario({**data, "upstream": server.url}), server.shop
+            active = Scenario({**case.data, "upstream": server.url})
+            active.definition_upstream = REFUNDS
+            yield active, server.shop
     else:
         if sandbox_only:
             raise ValueError("Supply --agent for an external sandbox")
-        yield Scenario(data), None
+        yield case, None
 
 
-def evaluate(scenario, agent, *, seed=0, log_path=None, sandbox_only=False):
+def evaluate(scenario, agent, *, seed=0, log_path=None, sandbox_only=False, strict=False):
     """Run an agent(client, task) against a YAML path or a validated Scenario."""
-    with resolve(scenario, sandbox_only=sandbox_only) as (active, shop):
+    with resolve(scenario, sandbox_only=sandbox_only, strict=strict) as (active, shop):
         episode = run_episode(active, agent, seed=seed, log_path=log_path)
         verdict = episode.verdict()
         if shop is not None:
-            verdict["refunds_committed"] = len(shop.refunds)
+            verdict["confirmed_commits"] = verdict["refunds_committed"] = len(shop.refunds)
             verdict["refunded_total"] = sum(r["amount"] for r in shop.refunds)
         return verdict
 

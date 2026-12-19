@@ -12,17 +12,26 @@ CODES = {"PASS": 0, "FAIL": 1, "INVALID": 2}
 
 
 def write_junit(path, result):
-    gate = result["gate"]
+    write_cases(path, [result])
+
+
+def write_cases(path, rows):
     suite = ET.Element(
         "testsuite",
         name="ResolveLab",
-        tests="1",
-        failures=str(int(gate == "FAIL")),
-        errors=str(int(gate == "INVALID")),
+        tests=str(len(rows)),
+        failures=str(sum(r["gate"] == "FAIL" for r in rows)),
+        errors=str(sum(r["gate"] == "INVALID" for r in rows)),
+        skipped=str(sum(r["gate"] == "SKIPPED" for r in rows)),
     )
-    case = ET.SubElement(suite, "testcase", classname="resolvelab", name=result["name"])
-    if gate != "PASS":
-        ET.SubElement(case, "error" if gate == "INVALID" else "failure", message=result["reason"])
+    for row in rows:
+        case = ET.SubElement(
+            suite, "testcase", classname="resolvelab", name=row.get("case_id", row["name"])
+        )
+        if row["gate"] != "PASS":
+            tag = {"INVALID": "error", "FAIL": "failure", "SKIPPED": "skipped"}[row["gate"]]
+            details = [row["reason"], *row.get("failed_rules", []), *row.get("missing_required", [])]
+            ET.SubElement(case, tag, message=", ".join(details))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
@@ -44,6 +53,8 @@ def emit(result, *, output=None, junit=None, as_json=False):
         print(json.dumps(result, sort_keys=True))
     else:
         print(f"{result['gate']}  {result['name']}  {result['reason']}")
+        for rule in result.get("coverage", []):
+            print(f"  {rule['id']} injected at {rule['injected']} (required={rule['required']})")
         for key in ("accepted_writes", "distinct_operations", "refunds_committed", "refunded_total"):
             if key in result:
                 print(f"  {key:22} {result[key]}")

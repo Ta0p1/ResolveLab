@@ -29,6 +29,14 @@ def dispatch():
         from .test_cli import main as test_cli
 
         sys.exit(test_cli(argv))
+    if argv[:1] in (["validate"], ["suite"]):
+        from .suite import main as suite
+
+        sys.exit(suite(argv))
+    if argv[:1] == ["pilot"]:
+        from .pilot import main as pilot
+
+        sys.exit(pilot(argv[1:]))
     if argv[:1] == ["casedesk"]:
         from .casedesk.cli import main as casedesk
 
@@ -45,6 +53,9 @@ def dispatch():
         print("Offline refund example: resolvelab demo")
         print("Create a scenario: resolvelab init")
         print("Run a scenario: resolvelab test --help")
+        print("Offline validation: resolvelab validate scenarios/ --strict")
+        print("Isolated CI suite: resolvelab suite --help")
+        print("GPT pilot (offline preview): resolvelab pilot")
         print("CaseDesk benchmark commands: resolvelab casedesk --help")
         print("Durable recovery (crashes, restarts, races): resolvelab durable --help")
         print("Fault proxy for any HTTP service: resolvelab proxy --help\n")

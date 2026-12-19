@@ -98,6 +98,14 @@ class OpenAICompatibleProvider:
         usage = {
             "input_tokens": tokens.get("prompt_tokens", 0),
             "output_tokens": tokens.get("completion_tokens", 0),
+            "reported_model": body.get("model"),
+            "cache_read_input_tokens": (tokens.get("prompt_tokens_details") or {}).get(
+                "cached_tokens", 0
+            ),
+            "thinking_tokens": (tokens.get("completion_tokens_details") or {}).get(
+                "reasoning_tokens", 0
+            ),
+            "usage_reported": "prompt_tokens" in tokens and "completion_tokens" in tokens,
         }
         choice = body["choices"][0]
         message = choice["message"]
