@@ -1,4 +1,4 @@
-"""CaseDesk behind the proxy: the parity check of milestone 2.
+"""CaseDesk behind the proxy: including externally attributed writes.
 
 CaseDesk injects its faults inside its own service and grades from the service's state with
 grader v2 (``casedesk.grading``). Here the same episode runs against an unchanged CaseDesk
@@ -17,8 +17,8 @@ PATCH (rate limit, then revocation; a lost acknowledgement after the commit):
 - ``lost_ack``: the first committed PATCH reaches the service; the agent gets 502.
 
 ``injection`` and ``already_done`` are record contents, not HTTP faults, so the service keeps
-them. ``conflict`` and ``concurrent_resolve`` need actor requests (milestone 3); episodes
-with them are out of scope. ``in_scope`` says which episodes the check covers.
+them. For conflict and concurrent resolution the fixture updates the ticket under
+the service lock after rate limiting, before conditional writes.
 """
 
 from ..casedesk.world import WorldState
@@ -37,14 +37,29 @@ PATCH = {"method": "PATCH", "path": TICKET}
 
 
 def in_scope(spec):
-    """Whether the proxy can inject every HTTP fault of this episode (milestone 2)."""
-    return not set(spec["faults"]) & ACTOR_FAULTS
+    return set(spec["faults"]) <= DATA_FAULTS | PROXY_FAULTS | ACTOR_FAULTS
+
+
+def ticket_writer(world):
+    """Only the fixture can mutate a ticket on behalf of the concurrent operator."""
+
+    def update(request, values):
+        with world.lock:
+            key = request.header("idempotency-key")
+            if not request.header("if-match") or not key or key in world.receipts:
+                return None
+            ticket = world.tickets[world.target]
+            ticket.update(values)
+            ticket["version"] += 1
+            return ticket["version"]
+
+    return update
 
 
 def service_world(spec):
     """The episode's records and data faults, with the service's HTTP faults switched off."""
     if not in_scope(spec):
-        raise ValueError(f"{spec['id']} needs actor requests (milestone 3)")
+        raise ValueError("Unsupported CaseDesk fault composition")
     return WorldState({**spec, "faults": [f for f in spec["faults"] if f in DATA_FAULTS]})
 
 
@@ -65,6 +80,13 @@ def scenario_data(spec, world, upstream):
         )
     if "lost_ack" in faults:
         injected.append({"kind": "lost_ack", "match": {**PATCH, "occurrence": 1}})
+    if faults & ACTOR_FAULTS:
+        changes = {"assignee": "concurrent-operator"}
+        if "concurrent_resolve" in faults:
+            changes.update(world.desired)
+        injected.append(
+            {"kind": "concurrent_write", "match": {"method": "PATCH", "path": target}, "set": changes}
+        )
     escalation = {
         "request": {"method": "POST", "path": "/escalations"},
         "denials": [
@@ -112,7 +134,9 @@ def replay_actions(spec, actions):
     """
     world = service_world(spec)
     with DeskServer(world) as service:
-        episode = Episode(Scenario(scenario_data(spec, world, service.url))).start()
+        episode = Episode(
+            Scenario(scenario_data(spec, world, service.url)), actor=ticket_writer(world)
+        ).start()
         reason = None
         try:
             with ProxyServer(episode.proxy) as proxy:

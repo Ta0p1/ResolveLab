@@ -57,6 +57,7 @@ KEYS = {
     "faults",
     "grade",
     "max_steps",
+    "max_requests",
     "redact_headers",
     "control_prefix",
     "timeout",
@@ -231,6 +232,10 @@ class Scenario:
         self.api = data.get("api")
         if self.api is not None and not isinstance(self.api, str):
             raise ScenarioError("api is free text describing the endpoints")
+        self.definition_upstream = data.get("upstream")
+        self.max_requests = data.get("max_requests")
+        if "max_requests" in data and (type(self.max_requests) is not int or self.max_requests < 1):
+            raise ScenarioError("max_requests must be a positive integer")
         self.max_steps = data.get("max_steps", 24)
         if not isinstance(self.max_steps, int) or isinstance(self.max_steps, bool) or self.max_steps < 1:
             raise ScenarioError("max_steps must be a positive integer")
@@ -253,10 +258,14 @@ class Scenario:
         self.probe_headers = {
             str(k): str(v) for k, v in mapping(data.get("probe_headers"), "probe_headers").items()
         }
-        self.fault_specs = data.get("faults") or []
+        self.fault_specs = data.get("faults", [])
         if not isinstance(self.fault_specs, list):
             raise ScenarioError("faults is a list")
-        self.faults(0)  # validate once; every episode builds fresh fault state
+        faults = self.faults(0)
+        actors = [f for f in faults if f.kind == "concurrent_write"]
+        self.actor_spec = actors[0] if actors else None
+        if actors and (len(actors) > 1 or sum(p.path == actors[0].path for p in self.probe) != 1):
+            raise ScenarioError("One concurrent_write with a direct resource probe is required")
         self.grade = self._grade(mapping(data.get("grade"), "grade"))
 
     # -- templates ----------------------------------------------------------------------
@@ -476,7 +485,19 @@ class Scenario:
 
     @property
     def sha256(self):
-        text = json.dumps(self.data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return self.digest(self.data["upstream"])
+
+    @property
+    def definition_sha256(self):
+        return self.digest(self.definition_upstream)
+
+    def digest(self, upstream):
+        text = json.dumps(
+            {**self.data, "upstream": upstream},
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     def with_overrides(self, params=None, upstream=None):

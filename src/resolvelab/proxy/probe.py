@@ -46,7 +46,12 @@ def take(scenario, client):
             records.append({"get": spec.path, "error": type(exc).__name__})
             continue
         records.append(
-            {"get": spec.path, "status": response.status_code, **private_body(response.content)}
+            {
+                "get": spec.path,
+                "status": response.status_code,
+                **private_body(response.content),
+                **({"etag": response.headers.get("etag")} if scenario.actor_spec else {}),
+            }
         )
     return records
 

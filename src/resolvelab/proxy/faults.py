@@ -17,6 +17,7 @@ a generator seeded by the episode seed and the fault's position, never from the 
 
 import json
 import random
+import re
 from dataclasses import dataclass
 
 from .log import Response
@@ -32,7 +33,7 @@ from .matcher import (
     parse_selector,
 )
 
-LATER = ("concurrent_write", "stale_read", "partial_page", "injected_text", "timeout")
+LATER = ("stale_read", "partial_page", "injected_text", "timeout")
 
 
 @dataclass
@@ -51,7 +52,7 @@ class Fault:
     methods = None  # default match methods
     allowed = None  # methods the fault may apply to at all
     occurrence = 1  # default occurrence
-    keys = frozenset({"kind", "match", "response"})
+    keys = frozenset({"kind", "match", "response", "id", "required"})
 
     def __init__(self, index, spec, render, seed):
         where = f"faults[{index}] ({self.kind})"
@@ -262,15 +263,66 @@ class Revoke(Fault):
         return Injected(Response(response.status, headers, content), {"reason": "read_patched"})
 
 
-KINDS = {cls.kind: cls for cls in (RateLimit, Precondition, LostAck, Revoke)}
+class ConcurrentWrite(Fault):
+    """Apply the fixture's scripted change before the first eligible PATCH."""
+
+    kind = "concurrent_write"
+    keys = (Fault.keys - {"response"}) | {"set"}
+    methods = allowed = frozenset({"PATCH"})
+
+    def __init__(self, index, spec, render, seed):
+        super().__init__(index, spec, render, seed)
+        self.values = spec.get("set")
+        self.path = self.selector.matcher.template
+        if (
+            not isinstance(self.values, dict)
+            or not self.values
+            or not self.path
+            or "{" in self.path
+            or set(spec.get("match", {})) - {"method", "path"}
+        ):
+            raise ScenarioError(f"{self.where}: needs a concrete PATCH path and set mapping")
+        self.done = False
+
+    def before(self, request, env):
+        if not self.done and self.selector.matcher.match(request) is not None:
+            change = env.actor(request, self.values)
+            if change is not None:
+                self.done = True
+                env.log.write(
+                    {
+                        "type": "actor",
+                        "seq": env.seq,
+                        "fault": self.index,
+                        "path": self.path,
+                        "version": change,
+                        "set": self.values,
+                    }
+                )
+
+
+KINDS = {cls.kind: cls for cls in (RateLimit, Precondition, LostAck, Revoke, ConcurrentWrite)}
 
 
 def build_faults(specs, render, seed):
     faults = []
+    ids = set()
     for index, spec in enumerate(specs):
         if not isinstance(spec, dict) or "kind" not in spec:
             raise ScenarioError(f"faults[{index}]: each fault is a mapping with a kind")
         kind = spec["kind"]
+        if not isinstance(kind, str):
+            raise ScenarioError(f"faults[{index}]: expected a fault kind")
+        identity = spec.get("id", f"fault-{index}")
+        if not isinstance(identity, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", identity
+        ):
+            raise ScenarioError(f"faults[{index}].id: expected a short identifier")
+        if identity in ids:
+            raise ScenarioError(f"faults[{index}].id: duplicate fault id")
+        ids.add(identity)
+        if type(spec.get("required", False)) is not bool:
+            raise ScenarioError(f"faults[{index}].required: expected boolean")
         if kind in LATER:
             raise ScenarioError(
                 f"faults[{index}]: {kind} is planned for milestone 3 and not implemented yet"
