@@ -125,22 +125,36 @@ class DurableDesk:
             "--hold-ms",
             str(self.hold_ms),
         ]
-        process = subprocess.Popen(
-            command, stdout=log, stderr=subprocess.STDOUT, env=os.environ | {"PYTHONPATH": path}
-        )
-        ready = ready_file(self.directory, boot)
-        deadline = time.monotonic() + START_TIMEOUT
-        while not ready.exists():
-            if process.poll() is not None or time.monotonic() > deadline:
-                process.kill()
-                process.wait()
+        process = None
+        try:
+            process = subprocess.Popen(
+                command, stdout=log, stderr=subprocess.STDOUT, env=os.environ | {"PYTHONPATH": path}
+            )
+            ready = ready_file(self.directory, boot)
+            deadline = time.monotonic() + START_TIMEOUT
+            while True:
+                try:
+                    info = json.loads(ready.read_text(encoding="utf-8"))
+                    break
+                except (FileNotFoundError, PermissionError):
+                    # Publication is atomic, but Windows can briefly deny the first open.
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.01)
+            url = f"http://127.0.0.1:{info['port']}"
+            self.processes[worker] = WorkerProcess(process, info["pid"], boot, url, log)
+        except BaseException as exc:
+            try:
+                if process is not None:
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait()
+            finally:
                 log.close()
-                output = Path(log.name).read_text(encoding="utf-8", errors="replace")
-                raise RuntimeError(f"CaseDesk worker {worker} failed to start:\n{output[-2000:]}")
-            time.sleep(0.01)
-        info = json.loads(ready.read_text(encoding="utf-8"))
-        url = f"http://127.0.0.1:{info['port']}"
-        self.processes[worker] = WorkerProcess(process, info["pid"], boot, url, log)
+            if not isinstance(exc, Exception):
+                raise
+            output = Path(log.name).read_text(encoding="utf-8", errors="replace")
+            raise RuntimeError(f"CaseDesk worker {worker} failed to start:\n{output[-2000:]}") from exc
         self.urls[worker] = self.processes[worker].url
         self.history.append({"worker": worker, "boot": boot, "kind": kind})
         return boot
