@@ -92,8 +92,9 @@ def sensitivity(rows, outcome="autonomous"):
     draws.sort()
     return {
         "families": len(stats),
-        "p025": draws[249],
-        "p975": draws[974],
+        # Nearest ranks at 2.5% and 97.5%, converted to zero-based indices.
+        "p025": draws[math.ceil(len(draws) * 0.025) - 1],
+        "p975": draws[math.ceil(len(draws) * 0.975) - 1],
         "leave_one_out": {
             k: (total - u) / (denom - v) for k, (u, v) in zip(sorted(bucket), stats, strict=True)
         },

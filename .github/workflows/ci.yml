@@ -83,6 +83,7 @@ jobs:
           python benchmarks/relay/study.py controls runs/relay --workers 4
           python benchmarks/continuity/study.py prepare runs/continuity
           python benchmarks/continuity/study.py controls runs/continuity --workers 4
+          python -m benchmarks.continuity.evidence artifacts/v0.8/continuity.jsonl --smoke --workers 4
           python scripts/check_proxy_parity.py --sample --workers 4 --output runs/parity.json
       - run: python examples/casedesk_quickstart.py
       - run: resolvelab casedesk run --episode test-test_conflict_rate-07 --model teacher

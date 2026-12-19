@@ -318,8 +318,9 @@ other APIs ([roadmap](docs/roadmap.md)):
   [live sender and receiver study](docs/relay.md) from a checkout. Compare five
   executor protections under delayed writes, partitioned services, clock skew
   and interrupted inventory compensation. The [multi-host study](docs/continuity.md)
-  compares free text, structured handoffs and history over three repeated draws.
-  Offline controls need no credentials.
+  measured 282/288 autonomous recoveries with verified structured handoffs.
+  On additional tasks, a second transfer reduced recovery from 96/96 to 86/96.
+  Replay the recorded decisions offline without credentials.
 
 ## Scope and limits
 

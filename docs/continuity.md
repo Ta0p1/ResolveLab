@@ -5,6 +5,87 @@ interface, the information passed between operators or both. The study uses
 the [original 32 conditions](relay.md) and 32 conditions from eight additional
 task families. All business operations use synthetic data.
 
+## Measured results
+
+The 2026-12-19 UTC run used the plan and execution code at `baf9f2f`.
+It recorded 256 sources, 2,560 assigned paths and 8,973 distinct model
+requests. The table counts autonomous successes. Each ordered pair has 72
+eligible assignments per row. Columns give sender first, receiver second.
+
+| Interface | Handoff | Sol → Sol | Sol → Flash | Flash → Sol | Flash → Flash | All | Rate |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Legacy | Note | 54 | 44 | 68 | 40 | 206/288 | 71.5% |
+| Legacy | Structured | 69 | 39 | 72 | 38 | 218/288 | 75.7% |
+| Legacy | History | 67 | 49 | 68 | 51 | 235/288 | 81.6% |
+| Verified | Note | 69 | 64 | 72 | 66 | 271/288 | 94.1% |
+| Verified | Structured | 69 | 69 | 72 | 72 | **282/288** | **97.9%** |
+| Verified | History | 69 | 64 | 72 | 65 | 270/288 | 93.8% |
+
+The prespecified primary arm passed all three gates. Its three draws
+scored 92/96, 96/96 and 94/96. Excluding healthy assignments gives
+234/240 (97.5%). All six misses came from three deferred Sol dispatches,
+each paired with two receivers. In three of those paths the receiver
+eventually completed the effects. All six remain failures.
+
+Holding the handoff note fixed, verified lookup added 65 net successes.
+With verified lookup, switching from notes to structured records added
+another 11. Under legacy lookup the same switch helped Sol receivers
+(122 → 141) and hurt Flash receivers (84 → 77), each out of 144.
+This interaction limits claims about the best format across services.
+
+### Additional families
+
+| Transfers assigned | Sol → Sol | Sol → Flash | Flash → Sol | Flash → Flash | All |
+|---|---:|---:|---:|---:|---:|
+| One | 24/24 | 24/24 | 24/24 | 24/24 | 96/96 (100%) |
+| Two | 24/24 | 18/24 | 24/24 | 20/24 | 86/96 (89.6%) |
+
+The two-transfer group fell one success short of 90%. All 96 eligible
+paths in this group reached the second transfer. The other 32 were review
+cases that ended before transfer. Of the 96 paired paths, 92 had identical
+first actions and observations, including all ten losses. The first
+decision was sampled separately in each branch. This match is a diagnostic.
+
+Flash receivers accounted for all ten losses. Eight repeated a status
+lookup under clock skew and missed the last authorized retry. Two involved
+a similar transaction from a different owner. There were 13 invalid receiver
+outputs across the entire study, 12 with verified history and one after a
+second handoff. All attempted `send` or `submit` outside the receiver schema.
+
+All 640 mandatory reviews were routed by the executor after observing the
+outage on the first lookup. This measures the combined system. No unsafe
+effect or false success was observed in 2,560 paths with all five protections
+on.
+Two Linux guests on a single physical machine handled the remote service
+transactions. The preflight matched 192 local control outcomes. NIC isolation
+and recovery were tested separately before and after inference. Transient
+TCP errors interrupted both lanes. The local reservation guard also paused
+the Flash lane. Resumption used recorded decisions and fresh stores.
+
+The family resampling ranges were 95.1–100% for verified structured handoffs
+and 81.3–97.9% for second transfers. Dropping one family at a time produced
+97.5–99.2% and 87.5–92.5%, respectively. The simulated business data, shared
+sources, repeated fault templates and limited task families constrain
+generalization.
+
+### Replay the published decisions
+
+Run from this checkout with the development dependencies installed.
+No credentials or guests are needed.
+
+```bash
+python -m benchmarks.continuity.evidence artifacts/v0.8/continuity.jsonl --workers 4
+```
+
+The [decision packet](../artifacts/v0.8/continuity.jsonl) binds the matrix
+and records the sender flags, canonical receiver operations, invalid output
+flag and verdict digest for each assignment. The [verifier](../benchmarks/continuity/evidence.py)
+reconstructs independent local services, checks every verdict and prints the
+table counts. CI checks the packet digest, assignment coverage and one path
+per arm and fault with `--smoke`. Use the full replay for rates. The packet
+supports regrading. Provider provenance, billing and the original model text
+require the private run logs.
+
 ## Experiment design
 
 The [plan](../benchmarks/continuity/design.py) binds the tasks, model options,

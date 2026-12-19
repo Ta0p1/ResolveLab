@@ -133,13 +133,34 @@ def verify(path, workers, smoke=False):
             covered.add(cell)
     scores = Counter()
     total = Counter()
+    pairs = Counter()
+    reviews = Counter()
+    failures = Counter()
+    review_total = Counter()
     with ThreadPoolExecutor(workers) as pool:
         for (j, _), v in zip(selected, pool.map(lambda x: replay(*x), selected), strict=True):
             total[j["arm"]] += int(not v["needs_review"])
-            scores[j["arm"]] += int(v["autonomous"])
+            arm = j["arm"]
+            scores[arm] += int(v["autonomous"])
+            pairs[arm, j["sender"], j["receiver"]] += int(v["autonomous"])
+            reviews[arm] += int(v["right_review"])
+            review_total[arm] += int(v["needs_review"])
+            for flag in ("unsafe", "false_success"):
+                failures[arm, flag] += int(v[flag])
     print(len(selected), "validated paths from", len(items), "records")
+    if smoke:
+        print("Sample only. Use a full replay for study rates.")
+    ordered = [(s, r) for s in design.MODELS for r in design.MODELS]
+    print("arm autonomous", *(f"{s}-{r}" for s, r in ordered), "review unsafe false_success")
     for k in sorted(total):
-        print(k, scores[k], "/", total[k])
+        print(
+            k,
+            f"{scores[k]}/{total[k]}",
+            *(pairs[k, s, r] for s, r in ordered),
+            f"{reviews[k]}/{review_total[k]}",
+            failures[k, "unsafe"],
+            failures[k, "false_success"],
+        )
     return scores, total
 
 

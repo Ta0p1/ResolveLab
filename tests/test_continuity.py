@@ -278,6 +278,9 @@ def test_paired_sensitivity_resamples_entire_families():
     c = audit.contrast(rows, other)
     assert c["n"] == 3 and c["gains"] == 1 and c["losses"] == 0
     assert c["sensitivity"]["leave_one_out"] == {"A": 0, "B": 0.5, "C": 0.5}
+    # All three draws hit A with probability 1/27, above the upper tail cutoff.
+    assert c["sensitivity"]["p025"] == 0
+    assert c["sensitivity"]["p975"] == 1
     with pytest.raises(ValueError, match="Unpaired"):
         audit.contrast(rows, other[1:])
     with pytest.raises(ValueError, match="Duplicate"):
