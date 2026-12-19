@@ -4,15 +4,19 @@ import json
 import re
 
 
-def grade(job, lead, events, ev):
+def grade(job, lead, events, ev, *, transfers=None):
     grant = ev["grant"]
     target = grant["intent"]
     rows = ev["effects"]
     primary = [r for r in rows if r["intent"] == target]
     if any(r["posted"] is None for r in rows):
         raise ValueError("Unsettled posting")
-    if ev["fenced"] != (job["kind"] == "handoff") or [r["epoch"] for r in ev["epochs"]] != (
-        [1, 2] if ev["fenced"] else [1]
+    if transfers is None:
+        transfers = int(job["kind"] == "handoff")
+    if (
+        ev["fenced"] != (job["kind"] == "handoff")
+        or (transfers > 0) != ev["fenced"]
+        or [r["epoch"] for r in ev["epochs"]] != list(range(1, transfers + 2))
     ):
         raise ValueError("Unexpected lease history")
     if any(r["reply"] is None for r in ev["outbox"]):

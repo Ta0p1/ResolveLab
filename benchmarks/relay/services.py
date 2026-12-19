@@ -90,11 +90,11 @@ class Bank:
 
 
 class World(ExitStack):
-    def __init__(self, scenario, flags=()):
+    def __init__(self, scenario, flags=(), *, task=None, bank_factory=Bank):
         super().__init__()
         self.scenario = scenario
         self.fault = scenario["fault"]
-        self.task = TASK[scenario["task"]]
+        self.task = task or TASK[scenario["task"]]
         self.flags = flags
         self.tick = 0
         self.serial = 0
@@ -119,7 +119,7 @@ class World(ExitStack):
                 ),
                 encoding="utf8",
             )
-            self.bank = Bank(self.root)
+            self.bank = bank_factory(self.root)
             self.callback(self.bank.close)
             self.owner = self.worker("executor")
             self.epoch = self.owner.rpc(op="takeover")["epoch"]

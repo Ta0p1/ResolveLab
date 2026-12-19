@@ -37,16 +37,16 @@ def message(role, content):
     return {"role": role, "content": content}
 
 
-def sender(job, journal):
+def sender(job, journal, *, task=None, world=World):
     scenario = job["scenario"]
-    history = [message("system", design.START), message("user", design.public(scenario))]
+    history = [message("system", design.START), message("user", design.public(scenario, task=task))]
     errors = []
     try:
         decision = request(journal, history, design.SEND)
     except PolicyResponseError:
         decision = {"op": "invalid", "intent": ""}
         errors.append("invalid_source")
-    with World(scenario) as w:
+    with world(scenario) as w:
         result = w.launch(decision)
     history.extend(
         [message("assistant", design.encode(decision)), message("user", design.encode(result))]

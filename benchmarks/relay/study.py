@@ -77,11 +77,13 @@ def validate_paths(folder, manifest):
             raise ValueError("Sender checkpoint changed")
 
 
-def run_batch(folder, manifest, lane, stage, workers, cap=None):
+def run_batch(
+    folder, manifest, lane, stage, workers, cap=None, *, runner=episode, check_controls=verify_controls
+):
     live = cap is not None
     root = folder / lane
     model = design.MODELS[lane]
-    verify_controls(folder, manifest)
+    check_controls(folder, manifest)
     if stage == "paths":
         validate_paths(folder, manifest)
     if live and cap <= 0:
@@ -108,11 +110,11 @@ def run_batch(folder, manifest, lane, stage, workers, cap=None):
         journal = meter.Journal(budget, target, provider)
         try:
             if stage == "sources":
-                row = episode.sender(job, journal)
+                row = runner.sender(job, journal)
                 count = 2
             else:
                 lead = meter.load(folder / job["sender"] / job["source"] / "result.json")
-                row = episode.receiver(job, lead, journal)
+                row = runner.receiver(job, lead, journal)
                 count = len(row["events"]) + int(row["error"] == "invalid_choice")
             calls = sorted(target.glob("call-*.json"))
             if not count or count != journal.index or len(calls) != count:

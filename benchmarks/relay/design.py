@@ -126,8 +126,8 @@ def matrix():
     )
 
 
-def public(s):
-    t = TASK[s["task"]]
+def public(s, *, task=None):
+    t = task or TASK[s["task"]]
     stock = (
         f" After posting, release {','.join(t.holds)} only. Preserve {t.preserve}." if t.holds else ""
     )
