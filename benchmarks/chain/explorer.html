@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ResolveLab · 三阶段交接对照</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#f8f9f6,#141817);--ink:light-dark(#172420,#f0f3ee);--hint:light-dark(#4b615b,#b6c9c0);--rule:light-dark(#d2dcd7,#43534c);--blue:light-dark(#175c8b,#8bc9ff);--good:light-dark(#006554,#64d8bc);--warn:light-dark(#994606,#ffc081);--soft:color-mix(in srgb,var(--blue) 9%,var(--paper))}
+*{box-sizing:border-box}body{margin:0 auto;padding:clamp(12px,3vw,38px);max-width:1100px;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header,.line{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px}
+header{border-top:3px solid var(--good);padding-top:13px}header strong{letter-spacing:.15em;color:var(--good);font-size:14px}
+h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.03em;margin:14px 0 1px}h2{font-size:19px;margin:0}
+p{margin:5px 0 12px}small,p,.meta{font-size:14px;color:var(--hint)}
+section{margin-top:22px}select,button{font:inherit;color:inherit;border:1px solid var(--rule);border-radius:6px;background:var(--paper);padding:7px 10px;max-width:100%}
+button{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;margin-top:12px}th,td{padding:9px 10px;border-bottom:1px solid var(--rule)}thead th{font-size:13px;color:var(--hint);font-weight:500}th:first-child{text-align:left;padding-left:2px}
+tbody th button{border:none;background:none;color:var(--blue);padding:1px 5px;font-size:14px;font-weight:500}
+tr.selected{background:var(--soft)}tr.selected button{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+td b{font-size:15px;font-weight:600}td small{display:inline-block;min-width:53px;margin-left:8px;font-size:12px}
+td i{display:block;height:3px;background:var(--rule);margin-top:4px}td i span{display:block;height:100%;background:currentColor}
+.good{color:var(--good)}.warn{color:var(--warn)}tfoot{font-weight:600}tfoot th{font-size:14px}
+#detail{border-top:2px solid var(--ink);padding-top:17px}#trace{margin:15px 0}
+.turn{display:grid;grid-template-columns:125px 1fr 120px;align-items:center;gap:9px;border-top:1px solid var(--rule);padding:11px 0}.turn strong{font-size:14px}
+.tokens{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.step{padding:4px 8px;border-radius:4px;background:var(--soft);font-size:14px}
+.step.lost{color:var(--warn);background:color-mix(in srgb,var(--warn) 11%,var(--paper));font-weight:650}
+.outcome{text-align:right;font-size:14px;font-weight:600}
+@media(max-width:700px){.turn{grid-template-columns:1fr 1fr}.tokens{grid-column:1/-1;grid-row:2}th,td{padding:9px 7px}select,button{min-height:40px;font-size:16px}td small{display:block;margin:0}header small{font-size:12px}}
+</style>
+<main id="chain-report">
+<header><strong>RESOLVELAB</strong><small>v0.8 研究版　/　三阶段交接</small></header>
+<h1>第二次交接后，谁能完成恢复？</h1>
+<p>模型顺序为发起、首次接手、最终接手。Sol 代表 GPT-6.2 Sol，Flash 代表 DeepSeek Flash。</p>
+<section>
+<div class="line"><h2 id="measure">自主恢复率</h2><label>条件<select id="fault"></select></label></div>
+<p id="stats" aria-live="polite"></p>
+<div class="scroll"><table aria-labelledby="measure"><thead id="head"></thead><tbody id="body"></tbody><tfoot id="totals"></tfoot></table></div>
+<p id="legend">绿色表示达到 95%。分母包含暂缓发起的任务，不含必须转审的长期断联。对话回放为追加的探索性实验。</p>
+</section>
+<section id="detail">
+<div class="line"><h2 id="pair"></h2><label>同一任务<select id="case"></select></label></div>
+<p class="meta" id="prefix"></p>
+<div id="trace" aria-live="polite"></div>
+<p id="note"></p>
+</section>
+</main>
+<script>
+(()=>{
+"use strict";
+const data=/*AUDIT_DATA*/null;
+if(!data)return;
+const root=document.getElementById("chain-report"),get=id=>root.querySelector("#"+id);
+const arms={relative:"相对时间",clock:"明确时限",record:"只读交接",stream:"对话回放 · 追加"};
+const faults={all:"全部可恢复任务",faults:"仅故障任务",skew:"授权时钟偏差",peer:"同金额其他交易",split:"多仓释放中断",late:"延迟入账",redelivery:"消息重投",healthy:"正常交付",dark_missing:"持续断联 · 未入账",dark_posted:"持续断联 · 已入账"};
+const tasks={kayak:"皮艇租赁",lab:"显微镜额度",studio:"录音室",freight:"货运",arena:"场馆",kiln:"窑炉"};
+const words={status:"查账",retry:"重试",replace:"换键提交",review:"转审",release:"释放",inventory:"查库存",finish:"确认",wait:"等待"};
+const name=t=>t.split("-").map(x=>x==="sol"?"Sol":"Flash").join(" → ");
+const triples=[...new Set(data.rows.map(r=>r[0]))].sort().reverse();
+let selected="flash-sol-flash",subset=[],review=false,options=[];
+const fault=get("fault"),cases=get("case");
+for(const [k,v]of Object.entries(faults))fault.add(new Option(v,k));
+function cell(group,i){
+ const d=document.createElement("td"),n=group.filter(r=>r[4][i][review?4:0]).length,p=100*n/group.length;
+ const b=document.createElement("b");b.textContent=p.toFixed(1)+"%";
+ const small=document.createElement("small");small.textContent=n+"/"+group.length;
+ const rail=document.createElement("i"),bar=document.createElement("span");rail.append(bar);bar.style.width=p+"%";
+ d.className=p>=95?"good":"warn";d.append(b,small,rail);return d;
+}
+function row(t,group){
+ const tr=document.createElement("tr"),th=document.createElement("th");th.scope="row";
+ if(t){const b=document.createElement("button");b.textContent=name(t);b.setAttribute("aria-pressed",String(selected===t));b.onclick=()=>{selected=t;render();get("body").querySelector('[aria-pressed="true"]').focus()};th.append(b);if(t===selected)tr.className="selected"}
+ else th.textContent="全部组合";
+ tr.append(th,...data.arms.map((_,i)=>cell(group,i)));return tr;
+}
+function render(){
+ const f=fault.value;review=f.startsWith("dark");
+ subset=data.rows.filter(r=>f==="all"?!r[1].startsWith("dark"):f==="faults"?!r[1].startsWith("dark")&&r[1]!=="healthy":r[1]===f);
+ const risk=subset.reduce((n,r)=>n+r[4].filter(v=>v[5]).length,0);
+ get("measure").textContent=review?"正确转审率":"自主恢复率";
+ get("stats").textContent="每组 "+subset.length+" 条路径　·　"+risk+" 条不安全或虚假成功　·　目标 95%";
+ const h=document.createElement("tr");
+ for(const label of ["模型组合",...data.arms.map(a=>arms[a])]){const th=document.createElement("th");th.scope="col";th.textContent=label;h.append(th)}
+ get("head").replaceChildren(h);
+ get("body").replaceChildren(...triples.map(t=>row(t,subset.filter(r=>r[0]===t))));
+ get("totals").replaceChildren(row("",subset));
+ get("legend").textContent=review?"转审由执行器触发。发起者未提交时，已转审仍不满足端到端判定。":"绿色表示达到 95%。分母包含暂缓发起的任务，排除必须转审的持续断联。";
+ get("pair").textContent=name(selected);
+ options=subset.filter(r=>r[0]===selected).sort((a,b)=>Number(b[1]==="skew")-Number(a[1]==="skew")||Number(b[4][2][3])-Number(a[4][2][3]));
+ cases.replaceChildren(...options.map((r,i)=>new Option(tasks[r[2]]+" · "+faults[r[1]]+" · 第 "+r[3]+" 轮",String(i))));
+ show();
+}
+function show(){
+ const r=options[Number(cases.value)];
+ get("prefix").textContent=(r[4][0][1]?"发起者已提交":"发起者暂缓提交")+"　·　中间动作　"+(words[r[4][0][8][0]]||"格式错误")+"　·　以下从最终接手开始";
+ const lines=r[4].map((v,i)=>{
+  const line=document.createElement("div"),label=document.createElement("strong"),steps=document.createElement("div"),result=document.createElement("div");
+  line.className="turn";steps.className="tokens";label.textContent=arms[data.arms[i]];
+  const add=(text,warn)=>{const span=document.createElement("span");span.className=warn?"step lost":"step";span.textContent=text;steps.append(span)};
+  v[8].slice(1).forEach((op,k)=>{const lost=k===0&&v[3],cut=k===0&&v[2];add((k+1)+" "+words[op]+(lost?" · 窗口关闭":cut?" · 断网":""),lost||cut)});
+  if(v[7])add("非法动作",true);
+  if(!v[6])add("首步已结束",false);
+  const ok=review?v[4]:v[0];
+  result.className="outcome "+(ok?"good":"warn");result.textContent=!v[1]?"暂缓发起":ok?(review?"正确转审":"自主完成"):"未自主完成";
+  line.append(label,steps,result);return line;
+ });
+ get("trace").replaceChildren(...lines);
+ get("note").textContent=r[4].some(x=>x[3])?"中间查账已确认目标交易不存在。第 1 步是最后一个获授权的提交机会，再读一次就会错过。":review?"持续断联需要人工核实，未进入自主恢复分母。":"每个动作消耗一个时钟单位。各组共用相同的发起决策和中间观测。";
+}
+fault.onchange=render;cases.onchange=show;render();
+})();
+</script>
+</html>

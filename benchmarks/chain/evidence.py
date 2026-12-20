@@ -37,6 +37,10 @@ def decision(raw, t):
 
 
 def replay(job, item):
+    return _replay(job, item)[0]
+
+
+def _replay(job, item):
     require(
         item["id"] == job["name"] and type(item["sent"]) is bool and type(item["invalid"]) is bool,
         "Bad assignment",
@@ -72,7 +76,11 @@ def replay(job, item):
         encode(job, {"events": events, "error": error, "verdict": v}) == item,
         "Verdict drift: " + job["name"],
     )
-    return v
+    return v, events, error
+
+
+def replay_row(job, item):
+    return audit.path_row(job, *_replay(job, item))
 
 
 def header(m, items):
@@ -106,7 +114,8 @@ def select(m, head, items, smoke):
     return pairs
 
 
-def verify(path, workers=4, smoke=False):
+def verify(path, workers=4, smoke=False, report=None):
+    require(not (smoke and report), "A complete replay is required for a report")
     with path.open(encoding="utf8") as f:
         head, *items = [json.loads(line, object_pairs_hook=unique_fields) for line in f]
     m = study.freeze()
@@ -114,12 +123,11 @@ def verify(path, workers=4, smoke=False):
         m = stream.combined(m)
     pairs = select(m, head, items, smoke)
     totals = defaultdict(Counter)
+    rows = []
     with ThreadPoolExecutor(workers) as pool:
-        for i, ((j, _), v) in enumerate(
-            zip(pairs, pool.map(lambda pair: replay(*pair), pairs), strict=True), 1
-        ):
-            triple = "-".join(j[k] for k in ("sender", "middle", "receiver"))
-            for key in (j["arm"], j["arm"] + " " + triple):
+        for i, v in enumerate(pool.map(lambda pair: replay_row(*pair), pairs), 1):
+            rows.append(v)
+            for key in (v["arm"], v["arm"] + " " + v["triple"]):
                 c = totals[key]
                 c.update(
                     {
@@ -138,6 +146,8 @@ def verify(path, workers=4, smoke=False):
                 c["reviews"] += int(v["needs_review"])
             if i % 192 == 0:
                 print(i, "validated", flush=True)
+    if report:
+        audit.save(report, audit.scores(m, rows), {"paths": rows})
     print(len(pairs), "of", len(items), "sample only" if smoke else "full local replay")
     for k in sorted(totals):
         v = totals[k]
@@ -168,11 +178,12 @@ def main():
     p.add_argument("--export-from", type=Path)
     p.add_argument("--workers", type=int, choices=range(1, 13), default=4)
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--report", type=Path, help="Write full offline scores and paths, excluding billing")
     p.add_argument("--stream", action="store_true", help="Include the exploratory arm on export")
     args = p.parse_args()
     if args.export_from:
         export(args.export_from, args.path, args.stream)
-    verify(args.path, args.workers, args.smoke)
+    verify(args.path, args.workers, args.smoke, args.report)
 
 
 if __name__ == "__main__":

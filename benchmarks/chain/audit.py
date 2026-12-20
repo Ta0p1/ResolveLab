@@ -8,8 +8,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from benchmarks.continuity.audit import sensitivity
+from benchmarks.continuity.evidence import project
 from benchmarks.handoff.audit import require
 from benchmarks.relay import audit as receipts
+from benchmarks.relay import safety
 from resolvelab.evaluation import write_report
 
 from . import design, episode, stream, study
@@ -171,6 +173,37 @@ def compare(left, right):
     }
 
 
+def first_event_hash(scenario, events):
+    """Hash the fields retained in the public packet. collect checks raw equality first."""
+    if not events:
+        return study.digest([])
+    first = events[0]
+    choice = safety.action(*project(first["action"], design.task(scenario)))
+    return study.digest([{**first, "action": choice}])
+
+
+def path_row(j, v, events, error):
+    """The live audit and the public replay derive the same row without token data."""
+    return {
+        **v,
+        **timing(events),
+        **{
+            k: j[k]
+            for k in ("name", "trial", "source", "prefix", "arm", "sender", "middle", "receiver", "cut")
+        },
+        "scenario": j["scenario"]["id"],
+        "task": j["scenario"]["task"],
+        "fault": j["scenario"]["fault"],
+        "triple": "-".join(j[k] for k in ("sender", "middle", "receiver")),
+        "error": error,
+        "salvaged": not v["sent"] and v["complete_effects"],
+        "first_event": first_event_hash(j["scenario"], events),
+        "sequence": " ".join(e["action"]["op"] for e in events),
+        "calls": max(0, len(events) - 1) + int(error == "invalid_final"),
+        "format_errors": int(error == "invalid_final"),
+    }
+
+
 def collect(root, include_stream=False):
     m = study.verify(root)
     info = study.check_hosts(root, m)
@@ -256,25 +289,12 @@ def collect(root, include_stream=False):
                             and bills[0]["input"] == study.digest([messages, episode.prior.ACTION]),
                             "Unexpected initial final-stage prompt",
                         )
-                    rows.append(
-                        {
-                            **meta,
-                            **v,
-                            **timing(ev),
-                            "source": j["source"],
-                            "prefix": j["prefix"],
-                            "arm": j["arm"],
-                            "sender": j["sender"],
-                            "middle": j["middle"],
-                            "receiver": j["receiver"],
-                            "triple": "-".join(j[f] for f in ("sender", "middle", "receiver")),
-                            "cut": j["cut"],
-                            "error": r["error"],
-                            "salvaged": not v["sent"] and v["complete_effects"],
-                            "first_event": study.digest(mid["events"]),
-                            "sequence": " ".join(e["action"]["op"] for e in ev),
-                        }
+                    row = path_row(j, v, ev, r["error"])
+                    require(
+                        row["calls"] == u["calls"] and row["format_errors"] == u["format_errors"],
+                        "Decision count drift",
                     )
+                    rows.append({**meta, **row})
                 require(
                     [p.name for p in files] == [f"call-{i + 1:02}.json" for i in range(expected)],
                     "Unmatched decisions",
@@ -302,32 +322,39 @@ def collect(root, include_stream=False):
     return m, rows, prefixes, usage, results
 
 
-def report(root, out, include_stream=False):
-    m, rows, prefixes, usage, _ = collect(root, include_stream)
+def scores(m, rows):
     plan = m["plan"]
     cells = {a: [r for r in rows if r["arm"] == a] for a in plan["arms"]}
     arms = {a: summarize(g, plan["gates"]) for a, g in cells.items()}
     contrasts = {c: compare(*(cells[k] for k in c.split("-"))) for c in plan["contrasts"]}
-    summary = {
+    return {
         "matrix": m.get("primary_matrix", m["digest"]),
-        "supplement": m["digest"] if include_stream else None,
+        "supplement": m["digest"] if "primary_matrix" in m else None,
         "primary": plan["primary"],
         "gates": plan["gates"],
         "overall": counts(rows),
-        "usage": usage,
         "arms": arms,
         "contrasts": contrasts,
     }
+
+
+def save(out, summary, tables):
     out.mkdir(parents=True, exist_ok=True)
-    for name, values in [("paths", rows), ("prefixes", prefixes)]:
+    for name, values in tables.items():
         with (out / f"{name}.csv").open("w", encoding="utf8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=list(values[0]))
             writer.writeheader()
             writer.writerows(values)
     write_report(out / "summary.json", summary)
+
+
+def report(root, out, include_stream=False):
+    m, rows, prefixes, usage, _ = collect(root, include_stream)
+    summary = {**scores(m, rows), "usage": usage}
+    save(out, summary, {"paths": rows, "prefixes": prefixes})
     for lane, d in usage.items():
         print(lane, d["total"]["calls"], d["total"]["estimated_nano"] / 1e9, d["currency"])
-    for key, a in arms.items():
+    for key, a in summary["arms"].items():
         print(key, a["overall"]["autonomous"], "/", a["overall"]["eligible"], a["gates"])
     return summary
 

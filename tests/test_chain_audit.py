@@ -120,6 +120,35 @@ def test_regrade_on_fresh_local_ledger(fault):
         evidence.replay(j, record)
 
 
+def test_public_row_uses_only_final_decisions_and_matches_timing():
+    job = next(j for j in design.plan()["paths"] if j["scenario"]["fault"] == "skew")
+    result = study.fixture(job["scenario"])
+    row = evidence.replay_row(job, evidence.encode(job, result))
+    assert row["calls"] == len(result["events"]) - 1
+    assert row["first_event"] == study.digest(result["events"][:1])
+    assert row["triple"] == "-".join(job[k] for k in ("sender", "middle", "receiver"))
+    assert row["last_chance"] and row["autonomous"] and not row["format_errors"]
+    assert audit.counts([row])["eligible_sent"] == 1
+
+
+def test_first_event_digest_preserves_observations_and_ignores_unused_status_arguments():
+    s = next(design.conditions())
+    first = {"action": action("status"), "tick": 0, "observation": {"state": "absent"}}
+    predicted = {**first, "action": action("status", "unused", "unused")}
+    expected = study.digest([first])
+    assert audit.first_event_hash(s, [predicted]) == expected
+    assert audit.first_event_hash(s, [{**first, "observation": {}}]) != expected
+    assert audit.first_event_hash(s, [{**first, "action": action("retry")}]) != expected
+    assert audit.first_event_hash(s, []) == study.digest([])
+    assert predicted["action"]["ref"] == "unused"
+
+
+def test_no_public_report_for_partial_replay(tmp_path):
+    with pytest.raises(ValueError, match="complete replay"):
+        evidence.verify(tmp_path / "input", smoke=True, report=tmp_path / "partial")
+    assert not (tmp_path / "partial").exists()
+
+
 def test_replay_does_not_accept_hidden_actions_or_changed_sender():
     with pytest.raises(ValueError):
         evidence.decision(["status", "extra", "private"], design.TASKS[0])

@@ -110,7 +110,15 @@ additional task families compare one and two ownership transfers.
 The [three-operator study](chain.md) holds the middle action fixed across
 eight model sequences. It adds absolute authorization times, a read-only
 event format, concurrent transactions and isolated link interruptions.
+The primary treatment missed the 95% recovery target. The exploratory
+dialogue format reached it overall and missed it in four sequences.
 
+- Replicate the dialogue treatment on unseen families. Freeze the message
+  roles before inference, interleave treatments and preserve the per-sequence
+  gate. Test revoked grants, stale records and untrusted previous actions.
+- Measure unnecessary deferral against correct refusal with paired approved,
+  incomplete and conflicting intents. Include middle decisions where checking
+  status is insufficient to choose a safe continuation.
 - Split time, deduplication disclosure, intent lookup and receipt lookup into
   independent treatments. Vary clock offsets separately from the domain.
 - Vary takeover time independently of the number of transfers. Test a

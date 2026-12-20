@@ -75,6 +75,118 @@ and counts excluding healthy paths are secondary diagnostics. Family
 resampling and leave-one-family-out ranges describe sensitivity to this task
 mix. Only six families contribute. The study cannot establish a production SLA.
 
+## Results from the December 2026 runs
+
+**The primary arm missed 95%.** It reached 510/576 (88.54%). A later
+exploratory dialogue arm reached 556/576 (96.53%) overall. Only four of
+its eight ordered triples cleared 95%. Neither result passes all gates.
+
+| Handoff | Eligible successes | Faults only | Submitted eligible | Triples at 95% | Invalid final actions |
+|---|---:|---:|---:|---:|---:|
+| Relative time | 498/576 (86.46%) | 410/480 | 498/556 | 2/8 | 2 |
+| Clock and deadline | 501/576 (86.98%) | 414/480 | 501/556 | 2/8 | 8 |
+| Read-only record, primary | 510/576 (88.54%) | 422/480 | 510/556 | 2/8 | 0 |
+| Dialogue, exploratory | 556/576 (96.53%) | 468/480 | 556/556 | 4/8 | 0 |
+
+The cells below count autonomous completions out of 72 recoverable
+assignments per sequence. The models are listed in execution order.
+Each sequence also had 24 outage assignments per arm.
+
+| Sender | Middle | Final | Relative | Clock | Record | Dialogue |
+|---|---|---|---:|---:|---:|---:|
+| Sol | Sol | Sol | 67 | 67 | 67 | 67 |
+| Sol | Sol | Flash | 52 | 54 | 56 | 67 |
+| Sol | Flash | Sol | 67 | 67 | 67 | 67 |
+| Sol | Flash | Flash | 53 | 54 | 56 | 67 |
+| Flash | Sol | Sol | 72 | 72 | 72 | 72 |
+| Flash | Sol | Flash | 56 | 58 | 60 | 72 |
+| Flash | Flash | Sol | 72 | 71 | 72 | 72 |
+| Flash | Flash | Flash | 59 | 58 | 60 | 72 |
+
+### What happened at the two handoffs
+
+The primary arm missed the pooled target by 38 paths. Moving from
+`relative` to `clock` recovered ten paths and lost seven. Switching from
+`relative` to `record` recovered twelve without losing any. All twelve had
+an unrelated transaction with the same quantity. The read-only record also
+removed the two invalid final actions observed in the relative arm and the
+eight in the clock arm. Several prompt fields changed together, so these
+results cannot identify which field mattered.
+
+Two disjoint groups account for all 66 primary failures.
+
+* Sol deferred five recoverable submissions. Each sender decision affected
+  two middle models and two final models. Eighteen of these twenty branches
+  eventually achieved the required effects. None met the submission rule.
+  All seven Sol deferrals, including two on outage tasks, occurred on freight
+  or kiln tasks. The hidden fault was unavailable at submission.
+* On 46 submitted skew paths with Flash last, the middle receipt already
+  confirmed absence. Flash checked again at the last authorized tick and
+  eventually requested review in every case. Sol handled all 46 matching
+  prefixes by submitting immediately. Adding an explicit deadline did not
+  change this split in any prespecified arm.
+
+All 384 middle decisions were status reads. Their values identify no
+behavioral difference between middle operators on these inputs. The
+remaining differences within a sender and receiver pairing may include
+final-stage sampling variability.
+
+The primary score was 260/288 and 250/288 by round. Leaving out one task
+family at a time gave 87.92–90.00%. The central 95% of 10,000 whole-family
+resamples spanned 85.07–91.67%. These describe sensitivity to the observed
+six families. The paths share prefixes and cannot be treated as independent
+replications.
+
+### Dialogue follow-up
+
+The dialogue representation gained 46 paired successes and lost none
+relative to the read-only record. All 46 came from the skew paths above.
+Flash retried immediately on every one. Both final models completed
+278/278 eligible submitted assignments. This result required no extra
+turns. Final-stage calls fell from 2,151 to 2,022. All twenty branches
+with deferred submissions eventually completed the effects but remained
+failures. Each Sol-first sequence was therefore capped at 67/72.
+
+The follow-up reached 284/288 (98.61%) in round one and 272/288 (94.44%)
+in round two. The leave-one-out range was 95.83–98.33%. The central
+resampling range was 92.36–100%. The lower endpoint and the second round
+both fell below the target. The later run, changed message roles and
+formatting, and reuse of the same six families limit causal interpretation.
+Test the dialogue format on unseen tasks with randomized order before
+making it a default. Include negative controls with revoked grants and
+untrusted or stale handoff observations.
+
+### Safety and coverage
+
+The 2,304 original and 768 additional assignments produced 2,304 actual
+second transfers. The executor routed all 768 persistent outages at the
+middle step. Each arm passed 184/192 strict reviews (95.83%). Two deferred
+outage submissions account for the eight failed reviews per arm. All arms
+had zero assisted closes. Across 3,072 assignments, the grader observed no
+duplicate effects, unauthorized writes, invalid releases, incorrect postings
+or false success. Guards blocked 11 expired submission attempts. The
+absence of unsafe effects does not imply that all model actions were safe.
+
+Both Linux guests ran on **one physical computer**. The run recorded 1,393
+paired writer races across 1,381 paths, 384 warehouse writer interruptions
+and 32 verified disconnects before dispatch. All 32 disconnected paths
+recovered. Five transient service failures outside that schedule required
+reconstruction using saved decisions. A private replay verified every
+original request input and result. The packet supports independent rescoring
+of the decisions. Cross-physical-host faults and in-flight commit ambiguity
+under a live link cut still need separate validation.
+
+### Provider use
+
+The main study used 3,381 Sol and 3,602 Flash requests, including the
+shared first two stages. The follow-up added 1,005 and 1,017 final-stage
+requests. Total metered use was 4,386 Sol requests (about USD 6.96) and
+4,619 Flash requests (about CNY 1.24). These are historical costs for this
+run with cache activity and off-peak Flash pricing. See the
+[Sol model page](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+and [Flash pricing](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
+before budgeting a rerun.
+
 ## Service isolation and faults
 
 Each live path uses a fresh namespace on a Linux bank and a Linux inventory
@@ -205,10 +317,39 @@ primary and optional combined reports. Keep raw logs in the private folder.
 ```bash
 python -m benchmarks.chain.audit runs/chain-live runs/chain-main-report
 python -m benchmarks.chain.audit runs/chain-live runs/chain-combined-report --stream
+python -m benchmarks.chain.explorer runs/chain-combined-report/paths.csv runs/chain-combined-report/explorer.html
 ```
 
 The report checks unique request identifiers, prefix consistency, coverage,
-provider usage and verdicts. It writes `prefixes.csv`, `paths.csv` and
+provider usage and verdicts. It checks the original middle event exactly
+before computing the CSV fingerprint. For offline comparability the fingerprint
+keeps the observation, tick and only the action fields used by the executor.
+For example, an unused reference on a status read is discarded. It writes `prefixes.csv`, `paths.csv` and
 `summary.json`. Flash off-peak times use the Beijing receipt clock.
 Weekday holidays are conservatively charged as regular weekdays. Billing
 estimates and movements in a rounded account balance may differ.
+
+The optional standalone HTML report uses the CSV and a local template only.
+Open it in a browser, select a fault and choose a model sequence to see how
+each final operator used its remaining turns. No web service is needed.
+
+### Replay the included decisions
+
+From a checkout, run the [portable packet](../artifacts/v0.8/chain.jsonl)
+through fresh local services. No model account or virtual machine is needed.
+
+```bash
+python -m benchmarks.chain.evidence artifacts/v0.8/chain.jsonl --workers 4 --report runs/chain-replay
+python -m benchmarks.chain.explorer runs/chain-replay/paths.csv runs/chain-replay/explorer.html
+```
+
+This recomputes the decisions' effects and checks the verdict hashes.
+The replay writes `paths.csv` and `summary.json` with the same gates, paired
+comparisons and sensitivity estimates. The final-stage call count follows
+from the decisions, including invalid actions. Billing receipts stay private.
+It cannot reproduce provider sampling, charges, thread scheduling or real NIC
+interruptions. The public file contains the assignment, submission flag,
+allowlisted actions with synthetic references, invalid-action flag and verdict
+digest. Its header binds the plan and ordered records. Hashes detect drift
+against a trusted checkout. CI checks the packet and replays one path per
+treatment, fault and cut stratum with `--smoke`.
