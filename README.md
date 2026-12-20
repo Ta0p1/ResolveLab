@@ -320,6 +320,8 @@ other APIs ([roadmap](docs/roadmap.md)):
   and interrupted inventory compensation. The [multi-host study](docs/continuity.md)
   measured 282/288 autonomous recoveries with verified structured handoffs.
   On additional tasks, a second transfer reduced recovery from 96/96 to 86/96.
+  The [three-operator study](docs/chain.md) fixes the middle action and
+  tests all eight model sequences with concurrent writers and live link cuts.
   Replay the recorded decisions offline without credentials.
 
 ## Scope and limits

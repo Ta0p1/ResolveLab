@@ -107,13 +107,16 @@ source draws with two interfaces and three message formats. It reads the
 authority clock and per-intent ledger and recovers warehouse receipts. Eight
 additional task families compare one and two ownership transfers.
 
+The [three-operator study](chain.md) holds the middle action fixed across
+eight model sequences. It adds absolute authorization times, a read-only
+event format, concurrent transactions and isolated link interruptions.
+
 - Split time, deduplication disclosure, intent lookup and receipt lookup into
   independent treatments. Vary clock offsets separately from the domain.
-- Vary when the second takeover occurs and test a different second receiver.
-  Hold the same first decision fixed across both branches.
-- Move beyond the current two virtual hosts to concurrent writers on separate
-  physical machines. Inject link outages during active recovery and exercise
-  persistent storage across whole-host restarts.
+- Vary takeover time independently of the number of transfers. Test a
+  larger set of unfamiliar task families with different authority windows.
+- Replicate on separate physical machines, interrupt in-flight writes and
+  exercise persistent storage across whole-host restarts.
 - Verify the outcome after human review. The experiment currently ends at a
   recorded review ticket.
 

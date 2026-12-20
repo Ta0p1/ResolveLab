@@ -5,6 +5,9 @@ interface, the information passed between operators or both. The study uses
 the [original 32 conditions](relay.md) and 32 conditions from eight additional
 task families. All business operations use synthetic data.
 
+The [three-operator study](chain.md) follows up on the losses at the second
+transfer by fixing the first action and varying the final operator.
+
 ## Measured results
 
 The 2026-12-19 UTC run used the plan and execution code at `baf9f2f`.
