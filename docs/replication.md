@@ -1,5 +1,54 @@
 # Replication on unseen handoff tasks
 
+## Results
+
+The [replay packet](../artifacts/v0.8/replication.jsonl) contains decisions
+from GPT-6.2 Sol (S) and DeepSeek Flash (F). The order is initial operator,
+intermediate operator, final operator. Each column counts recoveries out of
+72 eligible paths. There are also 36 required reviews per sequence and arm.
+
+| Sequence | Dialogue (primary) | Read-only record |
+| --- | ---: | ---: |
+| S → S → S | 72 | 72 |
+| S → S → F | 72 | 60 |
+| S → F → S | 72 | 72 |
+| S → F → F | 72 | 60 |
+| F → S → S | 72 | 72 |
+| F → S → F | 72 | 60 |
+| F → F → S | 72 | 72 |
+| F → F → F | 72 | 60 |
+| **Total** | **576/576** | **528/576** |
+
+Dialogue cleared the per-sequence gate in **8/8** sequences. The record
+cleared it in **4/8**. There were 48 paired gains, 528 ties and no losses.
+Each round contributed 24 gains, each family eight. Every gain came from
+the clock-skew condition when Flash took over. With the record Flash checked
+status again in all 48 cases and missed the final authorized tick. With
+dialogue it immediately chose retry 47 times and replace once. Sol used
+the window in both arms. The difference of 8.33 percentage points concerns
+this mix of conditions. Changing message roles also moves the observation
+and clock closer to the end of the context. This study cannot separate
+those effects.
+
+Both arms correctly routed 288/288 required reviews each. In each arm 192
+paths ended at the first receiver through the outage rule. On the 96 with
+revocation the final model chose review with no intervening write attempt.
+Among 1,728 assignments, 1,344 actually reached the final operator. There
+were zero unsafe effects and zero false successes. Three control attempts
+after expiry were blocked by the executor. This safety result depends on
+the executor. The experiment ends when the review ticket is created.
+
+The main and legacy sender prompts each correctly selected 216/216 approved
+dispatches. The structured sender correctly deferred all 72 negative probes.
+There is no measured sender improvement here. Every one of the 432 shared
+middle decisions was a status check. Total inference comprised 2,660 Sol
+and 2,915 Flash calls, including 504 initial decisions and 4,639 final calls
+in addition to the middle decisions. Six service reconstructions reused
+recorded decisions. Shared prefixes, a common transaction contract and six
+families limit generalization. Dropping any one family leaves the same
+paired effect. Resampling identical family rates yields no useful estimate
+of uncertainty about other tasks.
+
 ## Locked design
 
 The study tests a hypothesis suggested by the [earlier exploratory run](chain.md).
@@ -51,3 +100,126 @@ Any laptop replication is reported separately. No real payments are made.
 
 The frozen matrix in this checkout has digest
 `842da88cff135c091b1019811527ee3aeabf7e28b362af9bea2506aec159c3e4`.
+
+## Running and verifying
+
+Run from the repository root in the [development environment](continuity.md#offline-controls).
+For the public packet, no model credentials are needed. Replay uses private
+loopback services and temporary SQLite files.
+
+```bash
+python -m benchmarks.replication.evidence artifacts/v0.8/replication.jsonl --report runs/recomputed --workers 4
+```
+
+This checks the matrix, packet digest and ordering, reconstructs service
+observations and ownership, and checks the resulting verdict digests against
+the packet. A trusted checkout provides the integrity baseline. Public
+decisions can reproduce scores but cannot authenticate provider calls. A complete replay writes the two tables and
+summary without billing. The optional `--smoke` checks the packet and replays
+one path per arm and fault with matching ancestors. It rejects partial score
+reports. Pass `--nodes .local/nodes.json` only to replay on a separately
+provisioned pair of disposable services. The public file contains no raw
+provider messages, key material or host information.
+
+### New data collection
+
+Prepare a fresh folder and deploy the [two isolated services](chain.md#deploy-on-two-hosts)
+with the original chain host bundle. The command below compares authorized
+and forged actions on both backends. Omit `--nodes` for a local control-only
+folder. Live runs require a new folder with the real hosts throughout.
+
+```bash
+python -m benchmarks.replication.study prepare runs/held-out
+python -m benchmarks.replication.study controls runs/held-out --nodes .local/nodes.json --workers 4
+```
+
+The following **paid** commands need `OPENAI_API_KEY` or
+`DEEPSEEK_API_KEY` on the controller, with caps in US cents and CNY fen.
+Set those caps after checking provider pricing. Run stages in order and
+wait for both lanes in every stage. Each lane reserves the maximum for
+concurrent in-flight requests using peak rates. A pending reservation stops
+a restart until reconciled against the provider. Keep raw output private.
+
+```bash
+set -eu
+for stage in sources middles paths
+do
+  for lane in sol flash
+  do
+    cap=$SOL_CENTS
+    if [ "$lane" = flash ]
+    then
+      cap=$FLASH_FEN
+    fi
+    python -m benchmarks.replication.study live runs/held-out \
+      --nodes .local/nodes.json --lane "$lane" --stage "$stage" \
+      --workers 4 --cap-cents "$cap"
+  done
+done
+```
+
+For private exact replay use `replay` instead of `live` for each lane and
+stage. It verifies the stored provider inputs, decisions and entire result
+without making model requests. Audit and export into new output locations.
+
+```bash
+python -m benchmarks.replication.report runs/held-out runs/private-report
+python -m benchmarks.replication.evidence runs/public.jsonl --export-from runs/held-out --report runs/offline-report
+```
+
+### Separate cold-boot drill
+
+This drill is independent of inference. It needs an exclusive disposable
+bank VM, its private QMP socket and a separate inventory service.
+Use a fresh persistent disk and mount it at `/ledger` before starting
+[durable.py](../benchmarks/replication/durable.py) as PID 1 in a Linux
+guest. That mode binds port 9051 on the isolated guest network. Expose it
+only through a host-only forward on loopback. A conventional Linux host
+can run `python3 durable.py /path/to/private-volume` on loopback inside a
+dedicated guest with a private tunnel. Never expose the service or QMP on
+a public interface. Avoid tunnels that reconnect to a different machine.
+
+Create a private configuration with three entries. The `bank` and `stock`
+entries contain a loopback `port` and the per-boot `nonce` from the matching
+READY record. The `control` entry contains the dedicated bank QMP `port`
+and the NIC device name `nic`. Verify that the QMP socket belongs to the
+disposable bank guest before proceeding. The drill temporarily disables
+that guest NIC, then restores it even if a check fails. Keep the journal
+and credentials outside the checkout or in an ignored folder.
+
+```bash
+python -m benchmarks.replication.drill before .local/drill.json .local/before.json --count 3
+```
+
+A second connection confirms the bank committed the write while the original
+socket is awaiting its reply. The controller cuts the guest NIC before the
+delayed receipt, checks bank unreachability and inventory availability,
+abandons the original connection, restores the NIC and verifies the effect.
+A separate pair of writers then competes for a new intent using a stale and
+a current owner epoch. The stale writer must be fenced even if it wins the
+race to acquire the database lock.
+
+Cold-start only the bank with the same persistent disk. Refresh its private
+endpoint and nonce. Keep the inventory peer unchanged. Check both writer
+outcomes, a duplicate retry, a conflicting amount and an inventory process
+loss after the release commits.
+
+```bash
+python -m benchmarks.replication.drill after .local/drill.json .local/before.json
+```
+
+The [redacted drill results](../artifacts/v0.8/durability.json) contain
+per-boot checks and guest service fingerprints. They are separate from the
+model scores. In the initial VM drill using the default DELETE journal on a FAT16 test
+volume with SQLite FULL synchronization, all three interrupted postings
+survived. One of the three concurrent-writer postings disappeared on reboot.
+The previous owner remained fenced. A live service timeout during setup
+was retried with a fresh namespace and a 15-second RPC deadline. The missing
+row in the completed run remained a failure. SQLite documents that
+[EXTRA synchronizes the directory after journal removal](https://www.sqlite.org/pragma.html#pragma_synchronous).
+This is consistent with the observation. We did not trace the precise storage
+failure. The drill bank now requires DELETE with EXTRA synchronization.
+In four subsequent cold boots, all twelve interrupted postings and all
+twelve concurrent-writer postings survived, with no duplicate release or
+posting. This small test applies to the specified VM and storage stack.
+It does not establish durability under real hardware power loss.

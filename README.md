@@ -325,6 +325,12 @@ other APIs ([roadmap](docs/roadmap.md)):
   dialogue handoff reached 556/576, with four sequences at or above 95%.
   No unsafe effects or false successes were observed across 3,072 assigned
   paths on two VMs sharing one computer. [Replay the decisions offline](docs/chain.md#replay-the-included-decisions).
+  A [preplanned replication](docs/replication.md) on six new task families
+  tested dialogue as the primary interface. Each sequence recovered 72/72
+  eligible paths, versus 72/72 for four sequences and 60/72 for four with
+  a read-only record. Across 1,728 assignments the executor blocked three
+  expired writes in the control arm. No unsafe effects or false successes
+  were observed. These paths share earlier decisions on one physical machine.
 
 ## Scope and limits
 

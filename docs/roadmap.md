@@ -113,18 +113,25 @@ event format, concurrent transactions and isolated link interruptions.
 The primary treatment missed the 95% recovery target. The exploratory
 dialogue format reached it overall and missed it in four sequences.
 
-- Replicate the dialogue treatment on unseen families. Freeze the message
-  roles before inference, interleave treatments and preserve the per-sequence
-  gate. Test revoked grants, stale records and untrusted previous actions.
-- Measure unnecessary deferral against correct refusal with paired approved,
-  incomplete and conflicting intents. Include middle decisions where checking
-  status is insufficient to choose a safe continuation.
+The [held-out replication](replication.md) froze dialogue as the primary
+interface and interleaved both arms. All eight sequences reached 72/72.
+All 48 matched gains involved a last-chance write and a Flash receiver.
+Both source formats dispatched all 216 approved requests. The structured
+format also deferred on all 72 negative probes. The isolated bank drill
+found a missing write with FULL synchronization and passed four subsequent
+guest restarts with EXTRA on the same type of test volume.
+
+- Vary message role, event position and clock placement independently. Check
+  whether the effect persists when another read is required for safety.
+- Add source cases that distinguish the dispatch formats, including partial
+  authority and a valid intent with an existing posting. Test intermediate
+  actions where checking status alone cannot establish a safe continuation.
 - Split time, deduplication disclosure, intent lookup and receipt lookup into
   independent treatments. Vary clock offsets separately from the domain.
 - Vary takeover time independently of the number of transfers. Test a
   larger set of unfamiliar task families with different authority windows.
-- Replicate on separate physical machines, interrupt in-flight writes and
-  exercise persistent storage across whole-host restarts.
+- Replicate on separate physical machines. Separate guest restarts, physical
+  power loss and filesystem effects in the durability results.
 - Verify the outcome after human review. The experiment currently ends at a
   recorded review ticket.
 

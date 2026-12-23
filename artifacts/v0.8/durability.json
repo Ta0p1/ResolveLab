@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "platform": "single host, Linux guests, FAT16, SQLite DELETE journal",
+  "FULL": {
+    "bank_sha256": "6b6b2a1718840cc67874ed3872f58ade20367eb06c3c2fb7e619524d38fffa18",
+    "boot_changed": true,
+    "cases": [
+      {
+        "interrupted_post_retained": true,
+        "concurrent_post_retained": true
+      },
+      {
+        "interrupted_post_retained": true,
+        "concurrent_post_retained": true
+      },
+      {
+        "interrupted_post_retained": true,
+        "concurrent_post_retained": false
+      }
+    ]
+  },
+  "EXTRA": {
+    "bank_sha256": "b50514a7635520313069dba1f1109528738f37a4077b12b2dc9bb4a828563474",
+    "verified_boots": [
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      },
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      },
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      },
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      }
+    ]
+  }
+}
