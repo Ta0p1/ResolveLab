@@ -39,6 +39,31 @@ The shop accepts two writes but refunds only once. To check the installed versio
 location, run `python -m pip show resolvelab`. If your shell cannot find the CLI,
 try `python -m resolvelab demo --policy same-key` in the same environment.
 
+## Replay a handoff
+
+Check the installed version with `resolvelab --version`. ResolveLab 0.8 ships
+a set of recorded sender and receiver decisions. Run the sample first.
+
+```bash
+resolvelab handoff
+```
+
+Expect `18 sampled paths only`. The sample tests every fault and interface.
+It does not publish a recovery rate. For a full run, allow several minutes
+and choose a new report directory.
+
+```bash
+resolvelab handoff --full --report runs/handoff --workers 4
+```
+
+The CLI starts temporary workers and uses SQLite and loopback sockets. It
+compares the results with the published scores and both ordered tables.
+On success, inspect `summary.json`, `sources.csv` and `paths.csv`. Exit code
+0 means the replay matched, including 48 control paths that failed to
+recover. An invalid invocation or verification error returns 2.
+See the [protocol and limits](replication.md). Hosted inference and
+remote fault injection are separate source workflows.
+
 ## Create a scenario
 
 ```bash

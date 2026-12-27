@@ -125,22 +125,55 @@ class DurableDesk:
             "--hold-ms",
             str(self.hold_ms),
         ]
-        process = subprocess.Popen(
-            command, stdout=log, stderr=subprocess.STDOUT, env=os.environ | {"PYTHONPATH": path}
-        )
-        ready = ready_file(self.directory, boot)
-        deadline = time.monotonic() + START_TIMEOUT
-        while not ready.exists():
-            if process.poll() is not None or time.monotonic() > deadline:
-                process.kill()
-                process.wait()
+        process = None
+        try:
+            process = subprocess.Popen(
+                command, stdout=log, stderr=subprocess.STDOUT, env=os.environ | {"PYTHONPATH": path}
+            )
+            ready = ready_file(self.directory, boot)
+            deadline = time.monotonic() + START_TIMEOUT
+            while True:
+                try:
+                    info = json.loads(ready.read_text(encoding="utf-8"))
+                    break
+                except (FileNotFoundError, PermissionError):
+                    # Publication is atomic, but Windows can briefly deny the first open.
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.01)
+            pid, port = info["pid"], info["port"]
+            if type(pid) is not int or pid <= 1 or pid == os.getpid():
+                raise ValueError("Invalid worker PID")
+            if type(port) is not int or not 1 <= port <= 65535:
+                raise ValueError("Invalid worker port")
+            # A Windows venv can put a launcher between us and the interpreter.
+            # Bind the advertised PID to the boot committed by the worker.
+            if os.name != "nt" and pid != process.pid:
+                raise ValueError("Worker PID mismatch")
+            conn = connect(self.directory / DATABASE)
+            try:
+                registered = conn.execute(
+                    "SELECT pid FROM boots WHERE boot=? AND worker=? AND kind=? AND ended_by IS NULL",
+                    (boot, worker, kind),
+                ).fetchone()
+            finally:
+                conn.close()
+            if registered is None or registered[0] != pid or process.poll() is not None:
+                raise ValueError("Worker boot mismatch")
+            url = f"http://127.0.0.1:{port}"
+            self.processes[worker] = WorkerProcess(process, pid, boot, url, log)
+        except BaseException as exc:
+            try:
+                if process is not None:
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait()
+            finally:
                 log.close()
-                output = Path(log.name).read_text(encoding="utf-8", errors="replace")
-                raise RuntimeError(f"CaseDesk worker {worker} failed to start:\n{output[-2000:]}")
-            time.sleep(0.01)
-        info = json.loads(ready.read_text(encoding="utf-8"))
-        url = f"http://127.0.0.1:{info['port']}"
-        self.processes[worker] = WorkerProcess(process, info["pid"], boot, url, log)
+            if not isinstance(exc, Exception):
+                raise
+            output = Path(log.name).read_text(encoding="utf-8", errors="replace")
+            raise RuntimeError(f"CaseDesk worker {worker} failed to start:\n{output[-2000:]}") from exc
         self.urls[worker] = self.processes[worker].url
         self.history.append({"worker": worker, "boot": boot, "kind": kind})
         return boot

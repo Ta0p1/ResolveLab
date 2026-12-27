@@ -94,11 +94,50 @@ registration, lock and audit rules above.
 
 ### 0.8 — Recovery across agent handoffs and service boundaries
 
-- Separate the executor journal and payment service into independent processes and
-  transactions. Test what happens when the first writer settles after takeover.
-- Compare continuation in context, text handoffs, structured handoffs and fresh
-  reconciliation under matched histories. Grade both omissions and duplicate effects.
-- Exercise compensation after partial execution, preserving unrelated operations.
+The [source pilot](handoff.md) separates the executor, payments and inventory,
+restarts after interrupted writes and compares four ways to continue a fixed history.
+Its independent audit checks final effects, authorization and the evidence for completion.
+
+The [live study](relay.md) adds model-generated sender decisions and notes,
+same-model continuation controls, two key lifetimes, five independent executor switches,
+irrecoverable partitions, stale lease holders and partial multi-site releases.
+
+The [multi-host study](continuity.md) crosses three independently generated
+source draws with two interfaces and three message formats. It reads the
+authority clock and per-intent ledger and recovers warehouse receipts. Eight
+additional task families compare one and two ownership transfers.
+
+The [three-operator study](chain.md) holds the middle action fixed across
+eight model sequences. It adds absolute authorization times, a read-only
+event format, concurrent transactions and isolated link interruptions.
+The primary treatment missed the 95% recovery target. The exploratory
+dialogue format reached it overall and missed it in four sequences.
+
+The [held-out replication](replication.md) froze dialogue as the primary
+interface and interleaved both arms. All eight sequences reached 72/72.
+All 48 matched gains involved a last-chance write and a Flash receiver.
+Both source formats dispatched all 216 approved requests. The structured
+format also deferred on all 72 negative probes. The isolated bank drill
+found a missing write with FULL synchronization and passed four subsequent
+guest restarts with EXTRA on the same type of test volume.
+The [two-machine replay](replication.md#two-machine-replay) matched all
+1,728 path rows and 108 control pairs with inventory on a separate laptop.
+A dedicated ledger guest passed four more cold starts with that peer.
+
+- Vary message role, event position and clock placement independently. Check
+  whether the effect persists when another read is required for safety.
+- Add source cases that distinguish the dispatch formats, including partial
+  authority and a valid intent with an existing posting. Test intermediate
+  actions where checking status alone cannot establish a safe continuation.
+- Split time, deduplication disclosure, intent lookup and receipt lookup into
+  independent treatments. Vary clock offsets separately from the domain.
+- Vary takeover time independently of the number of transfers. Test a
+  larger set of unfamiliar task families with different authority windows.
+- Reverse the host roles, restart the inventory host during a committed
+  release and measure recovery after a real LAN interruption. Separate
+  filesystem effects from VM restarts and hardware power loss.
+- Verify the outcome after human review. The experiment currently ends at a
+  recorded review ticket.
 
 ### Further integration work
 

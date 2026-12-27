@@ -19,7 +19,7 @@ uses those files throughout that run.
 
 ## Preflight
 
-From a clean checkout on Python 3.11+, replace `0.7.0` in these examples with the
+From a clean checkout on Python 3.11+, replace `0.8.0` in these examples with the
 version being released. Keep the version pin in the [Actions example](../examples/github-actions.yml)
 on a published release until production verification passes.
 
@@ -32,14 +32,15 @@ python scripts/check_pairs.py
 python scripts/check_proxy_parity.py --output runs/parity.json
 python -m build --outdir .local/release-dist
 python -m twine check --strict .local/release-dist/*
-python scripts/check_distribution.py .local/release-dist --tag v0.7.0
-python scripts/smoke_wheel.py .local/release-dist/resolvelab-0.7.0-py3-none-any.whl
+python scripts/check_distribution.py .local/release-dist --tag v0.8.0
+python scripts/smoke_wheel.py .local/release-dist/resolvelab-0.8.0-py3-none-any.whl
 ```
 
 Choose an empty distribution directory. The smoke test creates a disposable virtual
 environment outside the checkout and installs the wheel with its pytest extra.
 It exercises refund policies, CLI codes, JSON, JUnit, a pytest fixture, a CaseDesk
-measurement and offline check, and durable recovery.
+measurement and offline check, durable recovery and the handoff sample.
+CI also replays the complete study in a fresh wheel installation.
 
 For 0.7 and later, check both Linux and Windows isolation jobs, review every
 parity mismatch, and verify the external-agent example against the published
@@ -51,7 +52,9 @@ Ordinary CI and release verification must stay free of hosted model credentials.
 
 - Confirm versions in pyproject, package and citation metadata, and the actual release
   date in CHANGELOG and CITATION. Confirm PR checks including historical audits.
-- After merge, tag the reviewed main commit `vX.Y.Z`. Run **Verify and publish
+- After merge, wait for all main checks on the reviewed commit. Tag it
+  `vX.Y.Z` and wait for tag checks on the same commit. The publish workflow
+  requires both successful push runs. Run **Verify and publish
   distributions** against that tag. Use `testpypi` for a staging-only rehearsal or
   `pypi` for a single staged release through both indexes.
 - The workflow verifies the tag against the project version and main history, checks

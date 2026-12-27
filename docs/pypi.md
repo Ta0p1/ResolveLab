@@ -24,6 +24,22 @@ with `redundant_write` and a total of 20.
 resolvelab demo --policy new-key
 ```
 
+## Replay three-operator handoffs
+
+Run `resolvelab handoff` to sample 18 recorded paths across nine fault
+conditions and two handoff formats. To reproduce the full comparison in
+a new output directory, run
+
+```bash
+resolvelab handoff --full --report runs/handoff
+```
+
+The installed CLI verifies 1,728 paths using local processes and temporary
+SQLite stores. It compares two CSV tables and a JSON score summary with
+the published results. The [recorded decisions and protocol](https://github.com/Ta0p1/ResolveLab/blob/v0.8.0/docs/replication.md)
+cover eight sequences of GPT-6.2 Sol and DeepSeek Flash. No provider requests
+are made. A successful replay includes the original control failures.
+
 ## Test your agent
 
 Create a scenario and run the default verification policy to generate JSON and JUnit

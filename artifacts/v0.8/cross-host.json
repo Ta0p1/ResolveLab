@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "matrix": "842da88cff135c091b1019811527ee3aeabf7e28b362af9bea2506aec159c3e4",
+  "decisions": "6db88cec7dbb66f2c8a8c50fe49fd15a5a3128f86b88a6af8c53469e1a6bdec3",
+  "controls": "08a549d4853137fa2a62ba7c6846fd47bea80ea6114572f99010bed3e3089e29",
+  "replay": {
+    "scores": "3906e1bd5e3b9494783dada19015ceb060fef2efe752f05882a259536cfa5420",
+    "sources": "c6fdf1201ba697be2b4bf061d3234bc0a6aa78822d883c12e88e218230766349",
+    "paths": "05cbbee17613d285e58a67f733f0a4cf0f7ffa50a9162160842dd4a458df6d8f"
+  },
+  "deployment": {
+    "mode": "recorded decisions",
+    "platform": "two physical machines, Linux guest ledger and WSL2 inventory",
+    "service_sha256": "27e07038cd1e4d80c1e74fa9c2de9a047f7593bdbe5d4d274369b66ab544d658",
+    "control_pairs": 108,
+    "assignments": {
+      "sources": 504,
+      "middles": 432,
+      "paths": 1728
+    },
+    "provider_calls": 0,
+    "transport_retries": 0
+  },
+  "drill": {
+    "platform": "dedicated Linux ledger guest, FAT16, DELETE journal, EXTRA sync, same WSL2 inventory",
+    "bank_sha256": "b50514a7635520313069dba1f1109528738f37a4077b12b2dc9bb4a828563474",
+    "verified_boots": [
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      },
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      },
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      },
+      {
+        "cases": 3,
+        "bank_boot_changed": true,
+        "peer_unchanged": true,
+        "post_commit_reply_lost": true,
+        "prior_writer_fenced": true,
+        "duplicate_effects": 0
+      }
+    ]
+  }
+}
