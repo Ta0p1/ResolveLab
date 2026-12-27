@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="98" height="20"
+     role="img" aria-label="PyPI v0.8.0">
+  <title>PyPI v0.8.0</title>
+  <clipPath id="round"><rect width="98" height="20" rx="3"/></clipPath>
+  <g clip-path="url(#round)">
+    <rect width="42" height="20" fill="#49545f"/>
+    <rect x="42" width="56" height="20" fill="#176c9a"/>
+  </g>
+  <g fill="white" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
+    <text x="21" y="14">PyPI</text>
+    <text x="70" y="14">v0.8.0</text>
+  </g>
+</svg>

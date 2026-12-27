@@ -82,6 +82,11 @@ resolvelab demo --policy same-key
 ```
 
 Confirm the version matches the tag, the location is inside the new environment and
-the demo passes with one refund of 10. Check that the [PyPI version badge](https://img.shields.io/pypi/v/resolvelab)
-resolves and update the pinned CI example for the new release. The package description
-comes from [docs/pypi.md](pypi.md) at build time. Edits appear on PyPI with the next release.
+the demo passes with one refund of 10. Update the version in
+[the consumer example](../examples/github-actions.yml) to the verified PyPI version.
+Run `python scripts/check_docs.py --write-badges` and commit the example and changed
+badges together. Both READMEs use local SVGs so they work offline. CI checks the
+PyPI badge against that pin and the Python badge against `requires-python`.
+
+The package description comes from [docs/pypi.md](pypi.md) at build time.
+Edits appear on PyPI with the next release.

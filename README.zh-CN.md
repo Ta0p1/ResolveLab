@@ -2,8 +2,8 @@
 
 **服务器已经退款，Agent 却收到 502。它会再退一次吗？** ResolveLab 在 HTTP 调用中注入故障，根据业务状态、请求日志和后续读取检查 Agent 的行为。
 
-[![PyPI 版本](https://img.shields.io/pypi/v/resolvelab)](https://pypi.org/project/resolvelab/)
-[![Python 版本](https://img.shields.io/pypi/pyversions/resolvelab)](https://pypi.org/project/resolvelab/#files)
+[![PyPI 版本](docs/assets/pypi.svg)](https://pypi.org/project/resolvelab/)
+[![Python 版本](docs/assets/python.svg)](https://pypi.org/project/resolvelab/#files)
 [![checks](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2a78d6)](LICENSE)
 
