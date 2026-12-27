@@ -3,13 +3,14 @@
 import json
 from collections import Counter
 from itertools import product
+from unittest.mock import Mock, call
 
 import pytest
 
 from benchmarks.chain import design as earlier
 from benchmarks.continuity import design as continuity
 from benchmarks.relay.safety import action
-from benchmarks.replication import design, durable, episode, evidence, report, study
+from benchmarks.replication import design, durable, episode, evidence, parity, report, study
 
 
 def sample(fault="skew", arm="dialogue"):
@@ -178,3 +179,118 @@ def test_integrity_guards_for_public_replay(tmp_path):
         evidence.verify(path, 1, True, tmp_path / "out")
     with pytest.raises(ValueError, match="Noncanonical"):
         evidence.Recorded(design.FAMILIES[0], [["status", "unused", "untrusted"]]).next()
+
+
+def test_remote_retry_preserves_the_recorded_job_and_checks_both_hosts(monkeypatch):
+    job = {"name": "static"}
+    item = {"actions": [["status"]]}
+    peers, identity = {"bank": 1}, {"bank": "A", "stock": "B"}
+    action = Mock(side_effect=[TimeoutError(), ConnectionResetError(), "done"])
+    check = Mock(return_value=(peers, identity))
+    sleep = Mock()
+    monkeypatch.setattr(evidence, "replay", action)
+    monkeypatch.setattr(study.network, "connect", check)
+    monkeypatch.setattr(evidence.time, "sleep", sleep)
+    assert evidence.replay_remote(job, item, {}, peers, "nodes", identity, 2) == "done"
+    assert action.call_args_list == [call(job, item, {}, peers)] * 3
+    assert check.call_args_list == [call("nodes")] * 2
+    assert sleep.call_args_list == [call(0.5), call(1.0)]
+
+
+@pytest.mark.parametrize("change", ["bank", "stock", "endpoint"])
+def test_remote_retry_rejects_changed_hosts_and_endpoints(change, monkeypatch):
+    peers, identity = {"bank": 1}, {"bank": "A", "stock": "B"}
+    new_peers = {"bank": 2} if change == "endpoint" else peers
+    new_identity = identity if change == "endpoint" else {**identity, change: "rebooted"}
+    action = Mock(side_effect=ConnectionError())
+    monkeypatch.setattr(evidence, "replay", action)
+    monkeypatch.setattr(study.network, "connect", lambda _: (new_peers, new_identity))
+    monkeypatch.setattr(evidence.time, "sleep", lambda _: None)
+    with pytest.raises(ValueError, match="Host changed"):
+        evidence.replay_remote({"name": "a"}, {}, {}, peers, "nodes", identity, 3)
+    assert action.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("exc", "limit", "count"),
+    [(ValueError(), 3, 1), (PermissionError(), 2, 1), (TimeoutError(), 0, 1), (TimeoutError(), 1, 2)],
+)
+def test_retry_is_bounded_and_never_retries_scoring_errors(exc, limit, count, monkeypatch):
+    action = Mock(side_effect=exc)
+    monkeypatch.setattr(evidence, "replay", action)
+    monkeypatch.setattr(study.network, "connect", lambda _: ({}, {}))
+    monkeypatch.setattr(evidence.time, "sleep", lambda _: None)
+    with pytest.raises(type(exc)):
+        evidence.replay_remote({"name": "a"}, {}, {}, {}, "nodes", {}, limit)
+    assert action.call_count == count
+
+
+def test_retry_flag_is_remote_only_and_bounded(tmp_path):
+    with pytest.raises(ValueError, match="require remote hosts"):
+        evidence.verify(tmp_path, 1, transport_retries=1)
+    with pytest.raises(ValueError, match="Invalid retry limit"):
+        evidence.verify(tmp_path, 1, nodes=tmp_path, transport_retries=5)
+
+
+def test_cross_host_receipt_matches_frozen_packet_and_service_builds():
+    m = study.freeze()
+    data = parity.read(parity.ARTIFACTS / "cross-host.json")
+    packet = evidence.read(parity.ARTIFACTS / "replication.jsonl", m)
+    assert data["matrix"] == m["digest"]
+    assert data["decisions"] == study.digest(list(packet.values()))
+    run = data["deployment"]
+    assert run["service_sha256"] == study.network.host.fingerprint()
+    assert run["provider_calls"] == 0
+    assert run["control_pairs"] == len(list(design.conditions()))
+    assert run["assignments"] == {s: len(m["plan"][s]) for s in study.STAGES}
+    assert data["drill"]["bank_sha256"] == durable.fingerprint()
+    boots = data["drill"]["verified_boots"]
+    assert len(boots) == 4 and sum(b["cases"] for b in boots) == 12
+    for boot in boots:
+        assert boot["bank_boot_changed"] and boot["peer_unchanged"]
+        assert boot["post_commit_reply_lost"] and boot["prior_writer_fenced"]
+        assert boot["duplicate_effects"] == 0
+
+
+def test_parity_binds_scores_and_ordered_tables_but_omits_billing(tmp_path, monkeypatch):
+    plan = {"sources": [{"name": "a"}], "middles": [], "paths": [{"name": "b"}]}
+    m = {"digest": "plan", "plan": plan}
+    monkeypatch.setattr(study, "freeze", lambda: m)
+    monkeypatch.setattr(parity, "ARTIFACTS", tmp_path)
+    records = [{"id": "a"}, {"id": "b"}]
+    head = dict(format=1, matrix="plan", decisions=study.digest(records))
+    packet = tmp_path / "replication.jsonl"
+    packet.write_text("\n".join(map(json.dumps, [head, *records])), encoding="utf8")
+    summary = tmp_path / "summary.json"
+    summary.write_text('{"matrix": "plan", "count": 1}', encoding="utf8")
+    (tmp_path / "sources.csv").write_text("name\na\n", encoding="utf8")
+    table = tmp_path / "paths.csv"
+    table.write_text("name,passed\nb,True\n", encoding="utf8")
+    manifest = {**head, "replay": parity.fingerprint(tmp_path, m)}
+    (tmp_path / "cross-host.json").write_text(json.dumps(manifest), encoding="utf8")
+    summary.write_text('{"matrix":"plan","count":1,"usage":{"calls":42}}', encoding="utf8")
+    parity.check(tmp_path)
+    control = tmp_path / "controls.json"
+    checks = {s["id"]: study.digest(s) for s in design.conditions()}
+    hosts = {
+        role: dict(role=role, boot=role, source=study.network.host.fingerprint())
+        for role in ("bank", "stock")
+    }
+    control.write_text(json.dumps(dict(checks=checks, digest="plan", hosts=hosts)), encoding="utf8")
+    manifest["controls"] = study.digest(checks)
+    (tmp_path / "cross-host.json").write_text(json.dumps(manifest), encoding="utf8")
+    parity.check(tmp_path, control)
+    checks[next(iter(checks))] = study.digest("different results")
+    control.write_text(json.dumps(dict(checks=checks, digest="plan", hosts=hosts)), encoding="utf8")
+    with pytest.raises(ValueError, match="Changed control results"):
+        parity.check(tmp_path, control)
+    summary.write_text('{"matrix":"plan","count":2}', encoding="utf8")
+    with pytest.raises(ValueError, match="Changed rows or scores"):
+        parity.check(tmp_path)
+    summary.write_text('{"matrix":"plan","count":1}', encoding="utf8")
+    table.write_text("name,passed\nb,False\n", encoding="utf8")
+    with pytest.raises(ValueError, match="Changed rows or scores"):
+        parity.check(tmp_path)
+    table.write_text("name,passed\n", encoding="utf8")
+    with pytest.raises(ValueError, match="Missing or reordered paths"):
+        parity.check(tmp_path)

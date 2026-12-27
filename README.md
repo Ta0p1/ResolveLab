@@ -330,7 +330,9 @@ other APIs ([roadmap](docs/roadmap.md)):
   eligible paths, versus 72/72 for four sequences and 60/72 for four with
   a read-only record. Across 1,728 assignments the executor blocked three
   expired writes in the control arm. No unsafe effects or false successes
-  were observed. These paths share earlier decisions on one physical machine.
+  were observed. Inference shared earlier decisions on one physical machine.
+  A [two-machine replay](docs/replication.md#two-machine-replay) reproduced
+  every row and score with inventory on a separate laptop.
 
 ## Scope and limits
 

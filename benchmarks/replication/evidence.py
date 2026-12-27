@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -106,8 +107,27 @@ def subset(m, smoke):
     )
 
 
-def verify(path, workers, smoke=False, out=None, nodes=None):
+def replay_remote(j, item, parents, peers, nodes, identity, retries):
+    """Reconstruct a recorded decision on fresh stores after a transport failure."""
+    for attempt in range(retries + 1):
+        try:
+            return replay(j, item, parents, peers)
+        except OSError as exc:
+            if attempt == retries or not (
+                isinstance(exc, (ConnectionError, TimeoutError))
+                or getattr(exc, "winerror", None) == 10048
+            ):
+                raise
+            print("Transport retry", j["name"], attempt + 1, type(exc).__name__, flush=True)
+            time.sleep(0.5 * 2**attempt)
+            require(study.network.connect(nodes) == (peers, identity), "Host changed during retry")
+    raise RuntimeError("Replay retries exhausted")
+
+
+def verify(path, workers, smoke=False, out=None, nodes=None, transport_retries=0):
     require(not (smoke and out), "Partial reports forbidden")
+    require(transport_retries in range(5), "Invalid retry limit")
+    require(not transport_retries or nodes, "Transport retries require remote hosts")
     m = study.freeze()
     items = read(path, m)
     peers, identity = study.network.connect(nodes) if nodes else (None, None)
@@ -117,6 +137,8 @@ def verify(path, workers, smoke=False, out=None, nodes=None):
     paths = []
 
     def one(j):
+        if transport_retries:
+            return replay_remote(j, items[j["name"]], parents, peers, nodes, identity, transport_retries)
         return replay(j, items[j["name"]], parents, peers)
 
     with ThreadPoolExecutor(workers) as pool:
@@ -134,7 +156,7 @@ def verify(path, workers, smoke=False, out=None, nodes=None):
                     print(stage, i, "verified", flush=True)
             parents.update(done)
     if peers:
-        require(study.network.connect(nodes)[1] == identity, "Host changed during replay")
+        require(study.network.connect(nodes) == (peers, identity), "Host changed during replay")
     if not smoke:
         summary = report.scores(m, sources, paths)
         if out:
@@ -153,10 +175,17 @@ def main():
     p.add_argument("--report", type=Path)
     p.add_argument("--smoke", action="store_true")
     p.add_argument("--nodes", type=Path, help="Optional isolated service pair for remote replay")
+    p.add_argument(
+        "--transport-retries",
+        type=int,
+        choices=range(5),
+        default=0,
+        help="Rebuild a recorded job on the same remote hosts after a connection error",
+    )
     a = p.parse_args()
     if a.export_from:
         export(a.export_from, a.path)
-    verify(a.path, a.workers, a.smoke, a.report, a.nodes)
+    verify(a.path, a.workers, a.smoke, a.report, a.nodes, a.transport_retries)
 
 
 if __name__ == "__main__":

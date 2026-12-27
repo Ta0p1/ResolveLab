@@ -96,7 +96,7 @@ Transport reconstruction must reuse exact recorded provider inputs. Each
 assignment gets its original decision even when it fails. The model inference
 experiment and the separate host fault drills use distinct namespaces.
 The primary run uses two isolated Linux guests with a single physical host.
-Any laptop replication is reported separately. No real payments are made.
+The two-machine replay is reported separately. No real payments are made.
 
 The frozen matrix in this checkout has digest
 `842da88cff135c091b1019811527ee3aeabf7e28b362af9bea2506aec159c3e4`.
@@ -114,12 +114,64 @@ python -m benchmarks.replication.evidence artifacts/v0.8/replication.jsonl --rep
 This checks the matrix, packet digest and ordering, reconstructs service
 observations and ownership, and checks the resulting verdict digests against
 the packet. A trusted checkout provides the integrity baseline. Public
-decisions can reproduce scores but cannot authenticate provider calls. A complete replay writes the two tables and
-summary without billing. The optional `--smoke` checks the packet and replays
+decisions can reproduce scores but cannot authenticate provider calls.
+A complete replay writes the two tables and summary without billing.
+The optional `--smoke` checks the packet and replays
 one path per arm and fault with matching ancestors. It rejects partial score
 reports. Pass `--nodes .local/nodes.json` only to replay on a separately
 provisioned pair of disposable services. The public file contains no raw
 provider messages, key material or host information.
+
+### Two-machine replay
+
+We ran the ledger in a Linux guest on the desktop. A separate laptop ran the
+inventory service under WSL2. The controller verified the temporary SSH host
+key, used a loopback tunnel, and checked each service's source and boot identity.
+No provider credentials were needed. The [redacted results](../artifacts/v0.8/cross-host.json)
+record the deployment and digests. These digests let readers compare results.
+They cannot independently establish the physical placement of the machines.
+
+All 108 reference and forged-action pairs matched both the local backend
+and the original two-guest setup. The replay used 504 recorded sender
+decisions, 432 intermediate decisions and 1,728 final assignments. The
+sender and path CSV files and the score summary matched the local replay
+byte for byte. No additional model calls were made. These are the same
+decisions under a different deployment, so the inference sample size stays
+unchanged.
+
+In a separate durability drill, the same
+inventory service stayed up across four cold starts of a dedicated ledger
+guest. Twelve transactions with lost acknowledgements and twelve concurrent
+writer outcomes survived. All twelve inventory worker interruptions were
+followed by a successful retry with the original release receipt. This drill
+interrupted the ledger guest's network device and restarted that guest.
+The laptop, physical computers and LAN stayed powered throughout.
+
+To compare the local replay above with the recorded results, run
+
+```bash
+python -m benchmarks.replication.parity runs/recomputed
+```
+
+To repeat the comparison on your own devices, first
+[deploy the isolated services](chain.md#deploy-on-two-hosts). Use new folders
+and private, loopback-only endpoints. Keep all host configuration and control
+reports out of version control.
+
+```bash
+python -m benchmarks.replication.study prepare runs/remote-check
+python -m benchmarks.replication.study controls runs/remote-check --nodes .local/nodes.json --workers 3
+python -m benchmarks.replication.evidence artifacts/v0.8/replication.jsonl --nodes .local/nodes.json --workers 8 --transport-retries 3 --report runs/remote-report
+python -m benchmarks.replication.parity runs/remote-report --controls runs/remote-check/controls.json
+```
+
+By default a connection failure stops replay. The optional retry limit
+allows at most four reconstructions per job. Each retry is logged and uses
+the same recorded actions on fresh stores after a check of both endpoints,
+builds and boot identities. Service and verdict mismatches abort replay.
+The comparison checks the packet, both ordered CSV files and all scores.
+Billing is excluded. To repeat the restart test, follow the
+[cold-boot drill](#separate-cold-boot-drill) with a dedicated guest.
 
 ### New data collection
 

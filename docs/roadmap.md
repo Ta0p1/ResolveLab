@@ -120,6 +120,9 @@ Both source formats dispatched all 216 approved requests. The structured
 format also deferred on all 72 negative probes. The isolated bank drill
 found a missing write with FULL synchronization and passed four subsequent
 guest restarts with EXTRA on the same type of test volume.
+The [two-machine replay](replication.md#two-machine-replay) matched all
+1,728 path rows and 108 control pairs with inventory on a separate laptop.
+A dedicated ledger guest passed four more cold starts with that peer.
 
 - Vary message role, event position and clock placement independently. Check
   whether the effect persists when another read is required for safety.
@@ -130,8 +133,9 @@ guest restarts with EXTRA on the same type of test volume.
   independent treatments. Vary clock offsets separately from the domain.
 - Vary takeover time independently of the number of transfers. Test a
   larger set of unfamiliar task families with different authority windows.
-- Replicate on separate physical machines. Separate guest restarts, physical
-  power loss and filesystem effects in the durability results.
+- Reverse the host roles, restart the inventory host during a committed
+  release and measure recovery after a real LAN interruption. Separate
+  filesystem effects from VM restarts and hardware power loss.
 - Verify the outcome after human review. The experiment currently ends at a
   recorded review ticket.
 
