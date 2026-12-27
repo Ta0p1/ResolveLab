@@ -37,14 +37,14 @@ def verify_index(index, version, expected):
             time.sleep(5)
     else:
         raise RuntimeError(f"Missing release files on {host}")
-    if {f["filename"]: f["digests"]["sha256"] for f in files} != expected:
+    if len(files) != len(expected) or {f["filename"]: f["digests"]["sha256"] for f in files} != expected:
         raise ValueError("Index metadata differs from the build")
+    file_host = "test-files.pythonhosted.org" if index == "testpypi" else "files.pythonhosted.org"
     for file in files:
+        if file.get("yanked"):
+            raise ValueError("Release file was yanked")
         parts = urlsplit(file["url"])
-        if parts.scheme != "https" or parts.hostname not in {
-            "files.pythonhosted.org",
-            "test-files.pythonhosted.org",
-        }:
+        if parts.scheme != "https" or parts.netloc != file_host:
             raise ValueError("Unexpected distribution URL")
         with urlopen(file["url"], timeout=60) as response:
             if hashlib.file_digest(response, "sha256").hexdigest() != expected[file["filename"]]:

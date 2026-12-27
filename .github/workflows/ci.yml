@@ -77,17 +77,6 @@ jobs:
           python benchmarks/commerce/study.py prepare runs/commerce
           python benchmarks/commerce/study.py controls runs/commerce
           python benchmarks/commerce/races.py prepare runs/ownership
-          python benchmarks/handoff/study.py prepare runs/handoff
-          python benchmarks/handoff/study.py controls runs/handoff --workers 4
-          python benchmarks/relay/study.py prepare runs/relay
-          python benchmarks/relay/study.py controls runs/relay --workers 4
-          python benchmarks/continuity/study.py prepare runs/continuity
-          python benchmarks/continuity/study.py controls runs/continuity --workers 4
-          python -m benchmarks.continuity.evidence artifacts/v0.8/continuity.jsonl --smoke --workers 4
-          python -m benchmarks.chain.study prepare runs/chain
-          python -m benchmarks.chain.study controls runs/chain --workers 4
-          python -m benchmarks.chain.evidence artifacts/v0.8/chain.jsonl --smoke --workers 4
-          python -m benchmarks.replication.evidence artifacts/v0.8/replication.jsonl --smoke --workers 4
           python scripts/check_proxy_parity.py --sample --workers 4 --output runs/parity.json
       - run: python examples/casedesk_quickstart.py
       - run: resolvelab casedesk run --episode test-test_conflict_rate-07 --model teacher
@@ -99,19 +88,6 @@ jobs:
       - run: python -m build
       - run: python scripts/check_distribution.py dist
       - run: python scripts/smoke_wheel.py dist/*.whl
-      - run: python scripts/verify_experiment.py
-      - run: python scripts/verify_http_study.py
-      # Every hash is checked; replays are thinned for CI. Run without flags for the full audit.
-      - run: python scripts/verify_casedesk_v2.py --dagger-every 20 --replay-every 10
-      - run: python scripts/verify_dialect_transfer.py --dagger-every 20 --replay-every 10
-      # An edit outside the study core must leave the source tests and every audit passing.
-      - if: matrix.python == '3.13'
-        run: |
-          printf '\n# A maintenance edit.\n' | tee -a src/resolvelab/cli.py src/resolvelab/providers/base.py
-          pytest tests/test_locked_source.py tests/test_audit_hashing.py -q
-          python scripts/verify_http_study.py
-          python scripts/verify_casedesk_v2.py --dagger-every 200 --replay-every 60
-          python scripts/verify_dialect_transfer.py --dagger-every 200 --replay-every 60
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: evaluation-python-${{ matrix.python }}
@@ -121,6 +97,103 @@ jobs:
             runs/refund.xml
             runs/parity.json
             runs/pairs.json
+
+  historical:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+        study: [http, casedesk, dialect]
+        include:
+          - python: "3.13"
+            study: maintenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -c constraints.txt -e ".[dev]" pytest-xdist
+      - if: matrix.study == 'http'
+        run: |
+          python scripts/verify_experiment.py
+          python scripts/verify_http_study.py
+      # Keep the same sampling rates and verify every historical hash.
+      - if: matrix.study == 'casedesk'
+        run: python scripts/verify_casedesk_v2.py --dagger-every 20 --replay-every 10
+      - if: matrix.study == 'dialect'
+        run: python scripts/verify_dialect_transfer.py --dagger-every 20 --replay-every 10
+      # An edit outside the study core must leave the source tests and every audit passing.
+      - if: matrix.study == 'maintenance'
+        run: |
+          printf '\n# A maintenance edit.\n' | tee -a src/resolvelab/cli.py src/resolvelab/providers/base.py
+          pytest tests/test_locked_source.py tests/test_audit_hashing.py -q
+          python scripts/verify_http_study.py
+          python scripts/verify_casedesk_v2.py --dagger-every 200 --replay-every 60
+          python scripts/verify_dialect_transfer.py --dagger-every 200 --replay-every 60
+
+  services:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        study: [handoff, relay, continuity, chain, replication]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -c constraints.txt -e ".[dev]"
+      - if: matrix.study == 'handoff'
+        run: |
+          python benchmarks/handoff/study.py prepare runs/handoff
+          python benchmarks/handoff/study.py controls runs/handoff --workers 4
+      - if: matrix.study == 'relay'
+        run: |
+          python benchmarks/relay/study.py prepare runs/relay
+          python benchmarks/relay/study.py controls runs/relay --workers 4
+      - if: matrix.study == 'continuity'
+        run: |
+          python benchmarks/continuity/study.py prepare runs/continuity
+          python benchmarks/continuity/study.py controls runs/continuity --workers 4
+          python -m benchmarks.continuity.evidence artifacts/v0.8/continuity.jsonl --smoke --workers 4
+      - if: matrix.study == 'chain'
+        run: |
+          python -m benchmarks.chain.study prepare runs/chain
+          python -m benchmarks.chain.study controls runs/chain --workers 4
+          python -m benchmarks.chain.evidence artifacts/v0.8/chain.jsonl --smoke --workers 4
+      - if: matrix.study == 'replication'
+        run: |
+          python -m benchmarks.replication.evidence artifacts/v0.8/replication.jsonl --smoke --workers 4
+
+  wheel-replay:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -c constraints.txt build
+      - run: python -m build
+      - run: python -m pip install -c constraints.txt dist/*.whl
+      - name: Recompute the complete packaged study outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: resolvelab handoff --full --report handoff --workers 4
 
   windows-wheel:
     needs: quick
@@ -195,18 +268,21 @@ jobs:
 
   required:
     if: always()
-    needs: [quick, regression, windows-wheel, training-contract, postgres]
+    needs: [quick, regression, windows-wheel, training-contract, postgres, historical, services, wheel-replay]
     runs-on: ubuntu-latest
     steps:
       - name: Require all selected jobs
         env:
           QUICK: ${{ needs.quick.result }}
           FULL: ${{ needs.quick.outputs.full }}
-          RESULTS: ${{ needs.regression.result }} ${{ needs.windows-wheel.result }} ${{ needs.training-contract.result }} ${{ needs.postgres.result }}
+          RESULTS: >-
+            ${{ needs.regression.result }} ${{ needs.windows-wheel.result }}
+            ${{ needs.training-contract.result }} ${{ needs.postgres.result }}
+            ${{ needs.historical.result }} ${{ needs.services.result }} ${{ needs.wheel-replay.result }}
         run: |
           test "$QUICK" = success
           case "$FULL" in
-            true) test "$RESULTS" = "success success success success" ;;
-            false) test "$RESULTS" = "skipped skipped skipped skipped" ;;
+            true) test "$RESULTS" = "success success success success success success success" ;;
+            false) test "$RESULTS" = "skipped skipped skipped skipped skipped skipped skipped" ;;
             *) exit 1 ;;
           esac

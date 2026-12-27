@@ -12,6 +12,10 @@ from resolvelab.durable.episodes import build_episodes
 
 def setup_worker(monkeypatch, tmp_path):
     worker = Mock()
+    worker.pid = 42
+    db = Mock()
+    db.execute.return_value.fetchone.return_value = (42,)
+    monkeypatch.setattr(desk, "connect", Mock(return_value=db))
     worker.poll.return_value = None
     launch = Mock(return_value=worker)
     monkeypatch.setattr(desk.subprocess, "Popen", launch)
@@ -63,3 +67,27 @@ def test_failed_start_reaps_unregistered_worker(tmp_path, monkeypatch, error):
     assert not manager.processes
     worker.kill.assert_called_once()
     worker.wait.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("pid", "port"),
+    [(0, 8123), (-1, 8123), (True, 8123), (42, False), (42, 0), (42, 65536), (42, "8123")],
+)
+def test_invalid_ready_data_is_never_registered(tmp_path, monkeypatch, pid, port):
+    manager, worker, _ = setup_worker(monkeypatch, tmp_path)
+    desk.ready_file(tmp_path, 1).write_text(json.dumps(dict(pid=pid, port=port)), encoding="utf8")
+    with pytest.raises(RuntimeError, match="failed to start"):
+        manager.start(0, "start")
+    assert not manager.processes and not manager.urls
+    worker.kill.assert_called_once()
+
+
+def test_wrong_boot_is_reaped_even_with_valid_ready_file(tmp_path, monkeypatch):
+    manager, worker, _ = setup_worker(monkeypatch, tmp_path)
+    desk.connect.return_value.execute.return_value.fetchone.return_value = (43,)
+    desk.ready_file(tmp_path, 1).write_text('{"pid":42,"port":8123}', encoding="utf8")
+    with pytest.raises(RuntimeError, match="failed to start"):
+        manager.start(0, "start")
+    desk.connect.return_value.close.assert_called_once()
+    worker.kill.assert_called_once()
+    assert not manager.processes and not manager.urls

@@ -24,6 +24,20 @@ resolvelab demo --policy same-key
 
 Expect **PASS** and exit code `0`. The shop records one refund of 10.
 
+## Replay a handoff
+
+Starting with 0.8, run `resolvelab handoff` to check 18 recorded paths on temporary
+local services. This sample covers both interfaces and nine fault conditions.
+For a complete comparison, choose a new output directory.
+
+```bash
+resolvelab handoff --full --report runs/handoff
+```
+
+The command verifies 1,728 paths and writes two CSV tables and a JSON summary.
+It uses [recorded decisions](docs/replication.md) from GPT-6.2 Sol and DeepSeek
+Flash. No provider credentials or API calls are needed.
+
 ## Try a lost acknowledgement
 
 The shop processes the refund and returns HTTP 201. The proxy gives the agent a 502
@@ -314,7 +328,7 @@ other APIs ([roadmap](docs/roadmap.md)):
 - **0.7** adds strict suites, evidence for each injected fault and a separate
   concurrent operator. All 1,920 published CaseDesk replays agree on pass and primary
   failure category. This measures grader agreement on recorded actions.
-- **0.8 in development** — run the [fixed-prefix pilot](docs/handoff.md) or the
+- **0.8** — run the [fixed-prefix pilot](docs/handoff.md) or the
   [live sender and receiver study](docs/relay.md) from a checkout. Compare five
   executor protections under delayed writes, partitioned services, clock skew
   and interrupted inventory compensation. The [multi-host study](docs/continuity.md)

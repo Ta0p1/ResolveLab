@@ -43,6 +43,14 @@ def test_index_must_serve_the_same_bytes_as_the_builder(monkeypatch):
 
     monkeypatch.setattr(release, "urlopen", open_fixture)
     release.verify_index("testpypi", "0.6.0", expected)
+    upload["yanked"] = True
+    with pytest.raises(ValueError, match="yanked"):
+        release.verify_index("testpypi", "0.6.0", expected)
+    upload["yanked"] = False
+    upload["url"] = url.replace("test-files", "files")
+    with pytest.raises(ValueError, match="Unexpected distribution"):
+        release.verify_index("testpypi", "0.6.0", expected)
+    upload["url"] = url
     served = b"changed"
     with pytest.raises(ValueError, match="Downloaded"):
         release.verify_index("testpypi", "0.6.0", expected)

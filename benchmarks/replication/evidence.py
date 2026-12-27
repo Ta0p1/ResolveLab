@@ -81,7 +81,12 @@ def replay(j, item, parents, peers=None):
 def read(path, m):
     with path.open(encoding="utf8") as f:
         head, *items = [json.loads(line, object_pairs_hook=unique_fields) for line in f]
-    require(head == dict(format=1, matrix=m["digest"], decisions=study.digest(items)), "Packet drift")
+    require(
+        isinstance(head, dict)
+        and type(head.get("format")) is int
+        and head == dict(format=1, matrix=m["digest"], decisions=study.digest(items)),
+        "Packet drift",
+    )
     expected = [j["name"] for k in study.STAGES for j in m["plan"][k]]
     require([x["id"] for x in items] == expected, "Missing or reordered records")
     return {x["id"]: x for x in items}

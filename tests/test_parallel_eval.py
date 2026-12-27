@@ -89,20 +89,26 @@ def test_one_worker_writes_what_casedesk_evaluate_writes(tmp_path):
 
 
 def test_rows_keep_manifest_order_when_episodes_finish_out_of_order(tmp_path, monkeypatch, capsys):
-    others_done, lock, count = threading.Event(), threading.Lock(), [0]
+    others_saved = threading.Event()
+    save = parallel.write_report
+    output = tmp_path / "r.json"
+
+    def signal_checkpoint(path, data):
+        save(path, data)
+        # A worker returning does not mean the coordinator consumed its future.
+        # Wait for the other three rows to actually reach the report.
+        if path == output and len(data["rows"]) == 3:
+            assert [r["spec_id"] for r in load(output)["rows"]] == DEV[1:4]
+            others_saved.set()
 
     def first_finishes_last(spec, *args, **kwargs):
         if spec["id"] == DEV[0]:
-            assert others_done.wait(timeout=60)
-        result = run_episode(spec, *args, **kwargs)
-        with lock:
-            count[0] += 1
-            if count[0] == 3:
-                others_done.set()
-        return result
+            assert others_saved.wait(timeout=60)
+        return run_episode(spec, *args, **kwargs)
 
     monkeypatch.setattr(parallel, "run_episode", first_finishes_last)
-    report = parallel.evaluate(MANIFEST, "dev", TEACHER, tmp_path / "r.json", limit=4, workers=4)
+    monkeypatch.setattr(parallel, "write_report", signal_checkpoint)
+    report = parallel.evaluate(MANIFEST, "dev", TEACHER, output, limit=4, workers=4)
     printed = [json.loads(line)["spec_id"] for line in capsys.readouterr().out.splitlines()]
     assert printed[-1] == DEV[0] and sorted(printed) == sorted(DEV[:4])
     assert [r["spec_id"] for r in report["rows"]] == DEV[:4]

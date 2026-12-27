@@ -1,6 +1,7 @@
 # Documentation
 
-See [strict suites](suites.md) and [model evaluation](model-pilot.md) for 0.7.
+Start with [strict suites](suites.md), [model evaluation](model-pilot.md) or
+[offline handoff replay](quickstart.md#replay-a-handoff).
 
 ## Start with the PyPI package
 
@@ -23,7 +24,13 @@ resolvelab demo --policy same-key
 - [Replay the published CaseDesk traces](../README.md#replay-a-published-casedesk-episode)
 - [Build, verify and publish a release](release.md)
 
-## Current study (v0.5, API dialects)
+## Recovery after handoffs (v0.8)
+
+- [Fixed-prefix handoffs](handoff.md) and [live sender experiments](relay.md)
+- [Multi-host recovery](continuity.md) and [three-operator comparisons](chain.md)
+- [Held-out replication, two-machine replay and cold boots](replication.md)
+
+## API dialects (v0.5)
 
 - [Protocol](dialect-transfer-protocol.md): registered questions, arms, decision rules, run log and
   deviations.

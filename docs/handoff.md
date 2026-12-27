@@ -4,8 +4,9 @@ For two live agents and executor ablations see the [relay study](relay.md).
 This page documents the earlier fixed-prefix pilot.
 
 **Development preview for 0.8.** Run this experiment from the source checkout.
-The 0.7.0 package provides the model and reporting adapters. The handoff benchmark
-is in [benchmarks/handoff](../benchmarks/handoff), outside the installed CLI.
+This fixed-prefix pilot runs from [benchmarks/handoff](../benchmarks/handoff)
+in a checkout. The installed 0.8 CLI includes [offline replay](quickstart.md#replay-a-handoff)
+of the later three-operator replication.
 
 A customer asks for a refund. The first agent submits it, sees a 502 and loses
 its worker before recording an acknowledgement. Can the receiver finish the

@@ -175,6 +175,12 @@ def test_integrity_guards_for_public_replay(tmp_path):
     path.write_text("{}\n", encoding="utf8")
     with pytest.raises(ValueError, match="Packet drift"):
         evidence.read(path, m)
+    path.write_text(
+        json.dumps({"format": True, "matrix": m["digest"], "decisions": study.digest([])}),
+        encoding="utf8",
+    )
+    with pytest.raises(ValueError, match="Packet drift"):
+        evidence.read(path, m)
     with pytest.raises(ValueError, match="Partial reports"):
         evidence.verify(path, 1, True, tmp_path / "out")
     with pytest.raises(ValueError, match="Noncanonical"):

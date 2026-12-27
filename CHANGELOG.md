@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 — 2026-12-27
+
+- Replay recorded three-operator decisions from the installed wheel with
+  `resolvelab handoff`. The default sample uses no model credentials. Use
+  `--full --report DIR` to verify all paths against the published scores and
+  save both CSV tables and a JSON summary. Add `resolvelab --version`.
+- Add source studies of sender authorization, five executor safeguards,
+  multi-service recovery and two transfers across eight model sequences.
+  Include redacted evidence, a two-machine comparison and restart drills.
+  See [the protocol, results and limitations](docs/replication.md).
+- Retry transient Windows startup locks and clean up failed CaseDesk workers.
+  Preserve the existing suite, grading and historical study contracts.
+
 ## 0.7.0 — 2026-12-19
 
 - Add an optional PostgreSQL commerce sandbox, worker crash and row contention

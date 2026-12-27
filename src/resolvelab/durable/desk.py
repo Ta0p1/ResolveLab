@@ -141,8 +141,27 @@ class DurableDesk:
                     if process.poll() is not None or time.monotonic() >= deadline:
                         raise
                     time.sleep(0.01)
-            url = f"http://127.0.0.1:{info['port']}"
-            self.processes[worker] = WorkerProcess(process, info["pid"], boot, url, log)
+            pid, port = info["pid"], info["port"]
+            if type(pid) is not int or pid <= 1 or pid == os.getpid():
+                raise ValueError("Invalid worker PID")
+            if type(port) is not int or not 1 <= port <= 65535:
+                raise ValueError("Invalid worker port")
+            # A Windows venv can put a launcher between us and the interpreter.
+            # Bind the advertised PID to the boot committed by the worker.
+            if os.name != "nt" and pid != process.pid:
+                raise ValueError("Worker PID mismatch")
+            conn = connect(self.directory / DATABASE)
+            try:
+                registered = conn.execute(
+                    "SELECT pid FROM boots WHERE boot=? AND worker=? AND kind=? AND ended_by IS NULL",
+                    (boot, worker, kind),
+                ).fetchone()
+            finally:
+                conn.close()
+            if registered is None or registered[0] != pid or process.poll() is not None:
+                raise ValueError("Worker boot mismatch")
+            url = f"http://127.0.0.1:{port}"
+            self.processes[worker] = WorkerProcess(process, pid, boot, url, log)
         except BaseException as exc:
             try:
                 if process is not None:

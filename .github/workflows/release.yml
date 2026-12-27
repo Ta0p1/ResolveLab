@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -33,16 +36,22 @@ jobs:
         run: |
           test "$GITHUB_REF_TYPE" = tag
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Require successful checks for the main commit and the release tag
+        if: inputs.target != 'verify'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$RUNNER_TEMP/checks.json"
+          python - "$RUNNER_TEMP/checks.json" <<'PY'
+          import json, os, sys
+          runs = json.load(open(sys.argv[1], encoding="utf-8"))["workflow_runs"]
+          for branch in ("main", os.environ["GITHUB_REF_NAME"]):
+              matching = [r for r in runs if r["head_branch"] == branch and r["head_sha"] == os.environ["GITHUB_SHA"]]
+              if not matching or max(matching, key=lambda r: r["run_number"])["conclusion"] != "success":
+                  raise SystemExit(f"Missing successful checks on {branch}")
+          PY
       - run: python -m pip install -c constraints.txt -e ".[dev]" twine pytest-xdist
       - run: ruff check . && ruff format --check .
-      - run: python -m pytest -q -n 4 --dist loadfile
-      - run: python scripts/check_proxy_parity.py --workers 8 --output parity.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: parity
-          path: parity.json
-          if-no-files-found: error
       - run: python -m build && python -m twine check --strict dist/*
       - run: python scripts/check_distribution.py dist
       - if: inputs.target != 'verify'
@@ -54,9 +63,41 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -c constraints.txt -e ".[dev]" pytest-xdist
+      - run: python -m pytest -q -n 4 --dist loadfile
+
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -c constraints.txt -e ".[dev]" pytest-xdist
+      - run: python scripts/check_proxy_parity.py --workers 8 --output parity.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: parity
+          path: parity.json
+          if-no-files-found: error
+
   stage:
     if: inputs.target == 'testpypi' || inputs.target == 'pypi'
-    needs: build
+    needs: [build, tests, history]
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:

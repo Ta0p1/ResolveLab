@@ -42,6 +42,14 @@ def verify(wheel, work):
     )
     run(cli, "casedesk", "run", "--episode", "test-test_conflict_rate-07", "--model", "teacher")
     run(cli, "durable", "run", "--episode", "durable-crash_before_after-00")
+    version = run(cli, "--version").strip()
+    if version != "resolvelab " + wheel.name.split("-")[1]:
+        raise RuntimeError("Installed CLI version differs from the wheel")
+    if "18 sampled paths only" not in run(cli, "handoff", "--workers", "2"):
+        raise RuntimeError("Installed handoff replay did not complete")
+    run(cli, "handoff", "--report", "partial", code=2)
+    if (work / "partial").exists():
+        raise RuntimeError("Sample wrote a score report")
     run(cli, "commerce", "--help")
     run(cli, "commerce", "check", code=2)
     run(cli, "init")

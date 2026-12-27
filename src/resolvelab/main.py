@@ -25,6 +25,15 @@ def main():
 
 def dispatch():
     argv = sys.argv[1:]
+    if argv == ["--version"]:
+        from . import __version__
+
+        print(f"resolvelab {__version__}")
+        return
+    if argv[:1] == ["handoff"]:
+        from .handoff_cli import main as handoff
+
+        sys.exit(handoff(argv[1:]))
     if argv[:1] in (["demo"], ["init"], ["test"]):
         from .test_cli import main as test_cli
 
@@ -55,6 +64,7 @@ def dispatch():
         sys.exit(proxy(argv[1:]))
     if argv[:1] in ([], ["-h"], ["--help"]):
         print("Offline refund example: resolvelab demo")
+        print("Replay recorded handoffs offline: resolvelab handoff --help")
         print("Create a scenario: resolvelab init")
         print("Run a scenario: resolvelab test --help")
         print("Offline validation: resolvelab validate scenarios/ --strict")

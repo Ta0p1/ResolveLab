@@ -34,12 +34,20 @@ def fingerprint(folder, matrix):
     return result
 
 
-def check(folder, controls=None):
+def checked_packet():
+    """Bind even a partial replay to the independent published decision digest."""
     m = study.freeze()
     published = read(ARTIFACTS / "cross-host.json")
     require(published["format"] == 1 and published["matrix"] == m["digest"], "Wrong protocol")
     packet = evidence.read(ARTIFACTS / "replication.jsonl", m)
     require(study.digest(list(packet.values())) == published["decisions"], "Changed decisions")
+    return ARTIFACTS / "replication.jsonl"
+
+
+def check(folder, controls=None):
+    checked_packet()
+    m = study.freeze()
+    published = read(ARTIFACTS / "cross-host.json")
     require(fingerprint(folder, m) == published["replay"], "Changed rows or scores")
     if controls is not None:
         data = read(controls)

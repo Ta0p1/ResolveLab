@@ -103,7 +103,9 @@ The frozen matrix in this checkout has digest
 
 ## Running and verifying
 
-Run from the repository root in the [development environment](continuity.md#offline-controls).
+For the packaged study, follow the [installed CLI guide](quickstart.md#replay-a-handoff).
+The following commands use a checkout. Run from the repository root in the
+[development environment](continuity.md#offline-controls).
 For the public packet, no model credentials are needed. Replay uses private
 loopback services and temporary SQLite files.
 
