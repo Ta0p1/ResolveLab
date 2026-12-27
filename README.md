@@ -3,8 +3,8 @@
 **Would your agent refund twice after a 502?** ResolveLab injects failures into HTTP
 calls and checks what changed, which operations succeeded and what the agent verified.
 
-[![PyPI version](https://img.shields.io/pypi/v/resolvelab)](https://pypi.org/project/resolvelab/)
-[![Python versions](https://img.shields.io/pypi/pyversions/resolvelab)](https://pypi.org/project/resolvelab/#files)
+[![PyPI version](docs/assets/pypi.svg)](https://pypi.org/project/resolvelab/)
+[![Python versions](docs/assets/python.svg)](https://pypi.org/project/resolvelab/#files)
 [![checks](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Ta0p1/ResolveLab/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2a78d6)](LICENSE)
 
